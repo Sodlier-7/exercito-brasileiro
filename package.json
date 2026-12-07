@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node --require ./roblox-oauth.js --require ./dashboard-ui.js index.js",
-    "dev": "node --watch --require ./roblox-oauth.js --require ./dashboard-ui.js index.js"
+    "start": "node --require ./roblox-oauth.js --require ./legal-pages.js --require ./dashboard-ui.js index.js",
+    "dev": "node --watch --require ./roblox-oauth.js --require ./legal-pages.js --require ./dashboard-ui.js index.js"
   },
   "keywords": [],
   "author": "",
