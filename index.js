@@ -10,6 +10,16 @@ const pendingBioCodes = new Map();
 
 app.use(express.json({ limit: "10kb" }));
 
+function createBioCode() {
+  const words = [
+    "lobo", "tigre", "falcao", "soldado", "escudo", "quartel", "patria",
+    "capitao", "guerrilheiro", "fortaleza", "comando", "missao", "bravo",
+    "vitoria", "sentinela", "batalhao", "patrono", "exercito", "altiva",
+  ];
+  const word = words[crypto.randomInt(words.length)];
+  return `eb-do-biel-${word}`;
+}
+
 async function getRobloxUser(username) {
   const lookupResponse = await fetch("https://users.roblox.com/v1/usernames/users", {
     method: "POST",
@@ -55,7 +65,7 @@ app.post("/api/roblox/bio/iniciar", async (req, res) => {
       return res.status(404).json({ error: "Não encontramos esse nome de usuário Roblox. Confira a digitação e tente novamente." });
     }
 
-    const code = `EB-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+    const code = createBioCode();
     pendingBioCodes.set(String(user.id), {
       code,
       expiresAt: Date.now() + 10 * 60 * 1000,
@@ -79,10 +89,10 @@ app.post("/api/roblox/bio/verificar", async (req, res) => {
   const userId = typeof req.body.userId === "string" || typeof req.body.userId === "number"
     ? String(req.body.userId)
     : "";
-  const code = typeof req.body.code === "string" ? req.body.code.trim().toUpperCase() : "";
+  const code = typeof req.body.code === "string" ? req.body.code.trim().toLowerCase() : "";
   const pending = pendingBioCodes.get(userId);
 
-  if (!/^\d+$/.test(userId) || !/^EB-[A-F0-9]{8}$/.test(code) || !pending) {
+  if (!/^\d+$/.test(userId) || !/^eb-do-biel-[a-z]+$/.test(code) || !pending) {
     return res.status(400).json({ error: "Inicie a verificação informando seu usuário Roblox primeiro." });
   }
   if (pending.expiresAt < Date.now()) {
@@ -124,22 +134,8 @@ app.get("/", (_req, res) => {
         <title>Exército Brasileiro</title>
         <style>
           * { box-sizing: border-box; }
-          body {
-            margin: 0;
-            min-height: 100vh;
-            color: #eef5f0;
-            background: radial-gradient(ellipse at center, #183328 0%, #101a16 48%, #0b100e 100%);
-            font-family: Arial, Helvetica, sans-serif;
-          }
-          header {
-            min-height: 76px;
-            padding: 0 7%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 1px solid #ffffff18;
-            background: #0b100ecc;
-          }
+          body { margin: 0; min-height: 100vh; color: #eef5f0; background: radial-gradient(ellipse at center, #183328 0%, #101a16 48%, #0b100e 100%); font-family: Arial, Helvetica, sans-serif; }
+          header { min-height: 76px; padding: 0 7%; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ffffff18; background: #0b100ecc; }
           .brand { color: #f3f7f4; font-size: 19px; font-weight: 800; letter-spacing: 1px; }
           .brand span { display: block; margin-top: 4px; color: #a4b3aa; font-size: 10px; letter-spacing: 2px; }
           nav a { margin-left: 28px; color: #b7c5bc; font-size: 12px; font-weight: bold; letter-spacing: 1px; text-decoration: none; }
@@ -245,21 +241,8 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
         <title>Entrar pela bio | Exército Brasileiro</title>
         <style>
           * { box-sizing: border-box; }
-          body {
-            margin: 0;
-            min-height: 100vh;
-            color: #eef5f0;
-            background: radial-gradient(ellipse at center, #183328 0%, #101a16 48%, #0b100e 100%);
-            font-family: Arial, Helvetica, sans-serif;
-          }
-          main {
-            width: 100%;
-            min-height: 100vh;
-            padding: 42px clamp(20px, 5vw, 72px) 100px;
-            display: flex;
-            align-items: flex-start;
-            justify-content: flex-start;
-          }
+          body { margin: 0; min-height: 100vh; color: #eef5f0; background: radial-gradient(ellipse at center, #183328 0%, #101a16 48%, #0b100e 100%); font-family: Arial, Helvetica, sans-serif; }
+          main { width: 100%; min-height: 100vh; padding: 42px clamp(20px, 5vw, 72px) 100px; display: flex; align-items: flex-start; justify-content: flex-start; }
           .content { width: min(100%, 760px); text-align: left; }
           .eyebrow { margin-bottom: 10px; color: #42f59b; font-size: 12px; font-weight: bold; letter-spacing: 4px; }
           h1 { margin: 0 0 16px; font-size: clamp(32px, 5vw, 48px); }
@@ -267,55 +250,12 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
           label { display: block; margin-bottom: 9px; font-weight: 700; }
           .label-note { display: block; margin-top: 5px; color: #a9b8af; font-size: 13px; font-weight: 400; }
           .username-row { display: flex; flex-wrap: wrap; gap: 10px; width: min(100%, 600px); }
-          input {
-            flex: 1 1 260px;
-            min-width: 0;
-            padding: 14px 16px;
-            border: 1px solid #52645a;
-            border-radius: 9px;
-            outline: none;
-            color: #eef5f0;
-            background: #0b100ecc;
-            font: inherit;
-          }
+          input { flex: 1 1 260px; min-width: 0; padding: 14px 16px; border: 1px solid #52645a; border-radius: 9px; outline: none; color: #eef5f0; background: #0b100ecc; font: inherit; }
           input:focus { border-color: #42f59b; box-shadow: 0 0 0 3px #42f59b22; }
-          button {
-            padding: 13px 22px;
-            border: 1px solid #42f59b;
-            border-radius: 9px;
-            color: #07140d;
-            background: linear-gradient(180deg, #49f5a0, #17bd69);
-            font-size: 15px;
-            font-weight: 800;
-            cursor: pointer;
-          }
+          button { padding: 13px 22px; border: 1px solid #42f59b; border-radius: 9px; color: #07140d; background: linear-gradient(180deg, #49f5a0, #17bd69); font-size: 15px; font-weight: 800; cursor: pointer; }
           button:disabled { opacity: .6; cursor: wait; }
-          .profile-card {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-            width: min(100%, 600px);
-            min-height: 164px;
-            margin-top: 24px;
-            padding: 12px;
-            border: 1px solid #ffffff20;
-            border-radius: 16px;
-            background: #ffffff0a;
-          }
-          .avatar-frame {
-            flex: 0 0 150px;
-            width: 150px;
-            height: 150px;
-            display: grid;
-            place-items: center;
-            overflow: hidden;
-            border: 3px solid #17d878;
-            border-radius: 18px;
-            background: #303633;
-            color: #a9b8af;
-            text-align: center;
-            font-size: 13px;
-          }
+          .profile-card { display: flex; align-items: center; gap: 20px; width: min(100%, 600px); min-height: 164px; margin-top: 24px; padding: 12px; border: 1px solid #ffffff20; border-radius: 16px; background: #ffffff0a; }
+          .avatar-frame { flex: 0 0 150px; width: 150px; height: 150px; display: grid; place-items: center; overflow: hidden; border: 3px solid #17d878; border-radius: 18px; background: #303633; color: #a9b8af; text-align: center; font-size: 13px; }
           .avatar-frame img { display: none; width: 100%; height: 100%; object-fit: cover; }
           .profile-info { min-width: 0; flex: 1; }
           .profile-label { margin: 0 0 6px; color: #c5d0c9; font-size: 14px; font-weight: 700; }
@@ -331,14 +271,7 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
           .message.success { color: #42f59b; }
           .back { position: fixed; left: 24px; bottom: 24px; padding: 11px 20px; border: 1px solid #ffffff40; border-radius: 24px; color: #eef5f0; background: #0b100ecc; font-weight: bold; text-decoration: none; }
           .back:hover { border-color: #42f59b; }
-          @media (max-width: 520px) {
-            main { padding: 28px 18px 90px; }
-            .profile-card { align-items: flex-start; gap: 12px; }
-            .avatar-frame { flex-basis: 110px; width: 110px; height: 110px; }
-            .profile-name { font-size: 19px; }
-            .code-display { font-size: 15px; }
-            .back { left: 16px; bottom: 16px; }
-          }
+          @media (max-width: 520px) { main { padding: 28px 18px 90px; } .profile-card { align-items: flex-start; gap: 12px; } .avatar-frame { flex-basis: 110px; width: 110px; height: 110px; } .profile-name { font-size: 19px; } .code-display { font-size: 15px; } .back { left: 16px; bottom: 16px; } }
         </style>
       </head>
       <body>
@@ -349,10 +282,7 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
             <p class="intro">Para conseguirmos verificar sua conta da Roblox pela bio, iremos lhe gerar um código para você colocar na bio e logo em seguida apertar no botão de “Verificar”.</p>
 
             <form id="username-form">
-              <label for="username">
-                Informe seu usuário
-                <span class="label-note">(Não funciona com nick de exibição)</span>
-              </label>
+              <label for="username">Informe seu usuário<span class="label-note">(Não funciona com nick de exibição)</span></label>
               <div class="username-row">
                 <input id="username" name="username" type="text" placeholder="@usuario" autocomplete="off" maxlength="21" required>
                 <button id="lookup-button" type="submit">Verificar</button>
@@ -360,10 +290,7 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
             </form>
 
             <section id="profile-card" class="profile-card" aria-live="polite" aria-label="Perfil Roblox" hidden>
-              <div class="avatar-frame">
-                <span id="avatar-placeholder">O avatar aparecerá aqui</span>
-                <img id="avatar" alt="Avatar da conta Roblox">
-              </div>
+              <div class="avatar-frame"><span id="avatar-placeholder">O avatar aparecerá aqui</span><img id="avatar" alt="Avatar da conta Roblox"></div>
               <div class="profile-info">
                 <p class="profile-label">Nick no Roblox</p>
                 <p id="profile-name" class="profile-name"></p>
@@ -488,14 +415,10 @@ app.listen(PORT, () => {
 });
 
 if (process.env.DISCORD_TOKEN) {
-  const bot = new Client({
-    intents: [GatewayIntentBits.Guilds],
-  });
-
+  const bot = new Client({ intents: [GatewayIntentBits.Guilds] });
   bot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
   });
-
   bot.login(process.env.DISCORD_TOKEN).catch((error) => {
     console.error("Não foi possível conectar o bot. Confira o token no .env.");
     console.error(error.message);
