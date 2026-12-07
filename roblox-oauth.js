@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const express = require("express");
 
 const originalApplicationGet = express.application.get;
+const originalApplicationListen = express.application.listen;
 const originalSend = express.response.send;
 const registeredApps = new WeakSet();
 const pendingAuthorizations = new Map();
@@ -16,7 +17,7 @@ const USERINFO_ENDPOINT = "https://apis.roblox.com/oauth/v1/userinfo";
 const LOGIN_PATH = "/inicio";
 
 function base64Url(buffer) {
-  return buffer.toString("base64").replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return buffer.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 function safeJson(value) {
@@ -59,7 +60,7 @@ async function getMembership(userId, username) {
     const membership = (result.data || []).find((item) => Number(item.group && item.group.id) === GROUP_ID);
     if (!membership || !membership.role) return { isGroupMember: false, roleName: null, rank: `Não está no grupo · ${username}` };
     const roleName = String(membership.role.name || "Membro").trim();
-    const bracketedRank = roleName.match(/\\[[^\\]]+\\]/);
+    const bracketedRank = roleName.match(/\[[^\]]+\]/);
     return { isGroupMember: true, roleName, rank: `${bracketedRank ? bracketedRank[0] : roleName} ${username}` };
   } catch (_error) {
     return { isGroupMember: false, roleName: null, rank: `Cargo indisponível · ${username}` };
@@ -111,29 +112,14 @@ function registerOAuthRoutes(app) {
     if (!config) return res.status(503).send(htmlPage("Login Roblox não configurado", "A configuração do login não está disponível no servidor."));
 
     try {
-      const tokenBody = new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: config.redirectUri,
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        code_verifier: pending.verifier,
-      });
-      const tokenResponse = await fetch(TOKEN_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-        body: tokenBody,
-        signal: AbortSignal.timeout(15000),
-      });
+      const tokenBody = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: config.redirectUri, client_id: config.clientId, client_secret: config.clientSecret, code_verifier: pending.verifier });
+      const tokenResponse = await fetch(TOKEN_ENDPOINT, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: tokenBody, signal: AbortSignal.timeout(15000) });
       const token = await tokenResponse.json();
       if (!tokenResponse.ok || typeof token.access_token !== "string") throw new Error("Não foi possível trocar o código de autorização.");
 
-      const userResponse = await fetch(USERINFO_ENDPOINT, {
-        headers: { Authorization: `Bearer ${token.access_token}`, Accept: "application/json" },
-        signal: AbortSignal.timeout(10000),
-      });
+      const userResponse = await fetch(USERINFO_ENDPOINT, { headers: { Authorization: `Bearer ${token.access_token}`, Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
       const userInfo = await userResponse.json();
-      if (!userResponse.ok || !/^\\d+$/.test(String(userInfo.sub || ""))) throw new Error("Não foi possível identificar a conta Roblox autorizada.");
+      if (!userResponse.ok || !/^\d+$/.test(String(userInfo.sub || ""))) throw new Error("Não foi possível identificar a conta Roblox autorizada.");
 
       const userId = String(userInfo.sub);
       let username = String(userInfo.preferred_username || userInfo.nickname || userInfo.name || userId);
@@ -141,27 +127,18 @@ function registerOAuthRoutes(app) {
       let avatarUrl = typeof userInfo.picture === "string" ? userInfo.picture : "";
       try {
         const profileResponse = await fetch(`https://users.roblox.com/v1/users/${encodeURIComponent(userId)}`, { signal: AbortSignal.timeout(10000) });
-        if (profileResponse.ok) {
-          const profile = await profileResponse.json();
-          username = String(profile.name || username);
-          displayName = String(profile.displayName || displayName);
-        }
+        if (profileResponse.ok) { const profile = await profileResponse.json(); username = String(profile.name || username); displayName = String(profile.displayName || displayName); }
         if (!avatarUrl) {
           const thumbnailUrl = new URL("https://thumbnails.roblox.com/v1/users/avatar");
-          thumbnailUrl.searchParams.set("userIds", userId);
-          thumbnailUrl.searchParams.set("size", "150x150");
-          thumbnailUrl.searchParams.set("format", "Png");
-          thumbnailUrl.searchParams.set("isCircular", "false");
+          thumbnailUrl.searchParams.set("userIds", userId); thumbnailUrl.searchParams.set("size", "150x150"); thumbnailUrl.searchParams.set("format", "Png"); thumbnailUrl.searchParams.set("isCircular", "false");
           const avatarResponse = await fetch(thumbnailUrl, { signal: AbortSignal.timeout(10000) });
           if (avatarResponse.ok) { const image = await avatarResponse.json(); avatarUrl = String(image.data && image.data[0] && image.data[0].imageUrl || ""); }
         }
-      } catch (_profileError) {
-        // Identity was verified by OAuth; profile imagery is optional.
-      }
+      } catch (_profileError) {}
       const membership = await getMembership(userId, username);
       const account = { userId, username, displayName, avatarUrl, ...membership, verifiedWith: "roblox-oauth" };
       res.set("Cache-Control", "no-store");
-      return res.status(200).send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login confirmado</title></head><body><p>Login confirmado. Redirecionando…</p><script>try{sessionStorage.setItem("ebVerifiedRoblox",${safeJson(safeJson(account))});location.replace(${safeJson(LOGIN_PATH)})}catch(e){location.replace("/entrar-roblox")}</script></body></html>`);
+      return res.status(200).send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login confirmado</title></head><body><p>Login confirmado. Redirecionando…</p><script>try{sessionStorage.setItem("ebVerifiedRoblox",${safeJson(JSON.stringify(account))});location.replace(${safeJson(LOGIN_PATH)})}catch(e){location.replace("/entrar-roblox")}</script></body></html>`);
     } catch (error) {
       console.error("Falha no login OAuth Roblox:", error.message);
       return res.status(502).send(htmlPage("Falha no login Roblox", "Não foi possível concluir a autorização. Tente novamente; não informe sua senha Roblox neste site."));
@@ -172,6 +149,11 @@ function registerOAuthRoutes(app) {
 express.application.get = function getWithRobloxOAuth(path, ...handlers) {
   if (path === "/entrar-roblox" && this && typeof this === "object") registerOAuthRoutes(this);
   return originalApplicationGet.call(this, path, ...handlers);
+};
+
+express.application.listen = function listenWithRobloxOAuth(...args) {
+  if (this && typeof this === "object") registerOAuthRoutes(this);
+  return originalApplicationListen.apply(this, args);
 };
 
 express.response.send = function injectOAuthLogin(body) {
