@@ -110,6 +110,7 @@ app.get("/", (_req, res) => {
           }
 
           .button {
+            display: inline-block;
             min-width: 220px;
             padding: 17px 24px;
             border: 1px solid #42f59b;
@@ -119,6 +120,7 @@ app.get("/", (_req, res) => {
             box-shadow: 0 8px 24px #18d87535;
             font-size: 16px;
             font-weight: 800;
+            text-decoration: none;
             cursor: pointer;
           }
 
@@ -188,9 +190,9 @@ app.get("/", (_req, res) => {
             </p>
 
             <div class="buttons">
-              <button class="button" type="button" onclick="mostrarAviso()">
+              <a class="button" href="/entrar-roblox">
                 Entrar com Roblox
-              </button>
+              </a>
 
               <button class="button secondary" type="button" onclick="mostrarAviso()">
                 Acessar Discord
@@ -203,6 +205,137 @@ app.get("/", (_req, res) => {
 
         <footer>Portal da comunidade · Site em desenvolvimento</footer>
 
+        <script>
+          function mostrarAviso() {
+            document.getElementById("status").textContent =
+              "A conexão de login ainda será configurada.";
+          }
+        </script>
+      </body>
+    </html>
+  `);
+});
+
+app.get("/entrar-roblox", (_req, res) => {
+  res.send(`
+    <!doctype html>
+    <html lang="pt-br">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Entrar com Roblox | Exército Brasileiro</title>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            margin: 0;
+            min-height: 100vh;
+            color: #eef5f0;
+            background:
+              radial-gradient(ellipse at center, #183328 0%, #101a16 48%, #0b100e 100%);
+            font-family: Arial, Helvetica, sans-serif;
+          }
+          main {
+            min-height: 100vh;
+            padding: 32px 24px 96px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .content {
+            width: min(100%, 520px);
+          }
+          .eyebrow {
+            margin-bottom: 14px;
+            color: #42f59b;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 4px;
+          }
+          h1 {
+            margin: 0 0 30px;
+            font-size: clamp(32px, 7vw, 48px);
+          }
+          .options {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 14px;
+          }
+          .option {
+            width: min(100%, 360px);
+            min-height: 60px;
+            padding: 14px 22px;
+            border: 1px solid #42f59b;
+            border-radius: 13px;
+            color: #07140d;
+            background: linear-gradient(180deg, #49f5a0, #17bd69);
+            box-shadow: 0 8px 24px #18d87535;
+            font-size: 17px;
+            font-weight: 800;
+            text-align: left;
+            cursor: pointer;
+          }
+          .option.bio {
+            color: #eef5f0;
+            border-color: #3d9d70;
+            background: #ffffff12;
+            box-shadow: none;
+          }
+          .option:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+          }
+          .hint {
+            display: block;
+            margin-top: 5px;
+            font-size: 12px;
+            font-weight: 500;
+            opacity: .8;
+          }
+          #status {
+            min-height: 22px;
+            margin-top: 18px;
+            color: #a9b8af;
+            font-size: 14px;
+          }
+          .back {
+            position: fixed;
+            left: 24px;
+            bottom: 24px;
+            padding: 11px 20px;
+            border: 1px solid #ffffff40;
+            border-radius: 24px;
+            color: #eef5f0;
+            background: #0b100ecc;
+            font-size: 15px;
+            font-weight: bold;
+            text-decoration: none;
+          }
+          .back:hover { border-color: #42f59b; }
+          @media (max-width: 480px) {
+            main { padding-right: 20px; padding-left: 20px; }
+            .back { left: 16px; bottom: 16px; }
+          }
+        </style>
+      </head>
+      <body>
+        <main>
+          <section class="content">
+            <div class="eyebrow">PORTAL OFICIAL</div>
+            <h1>Entrar com Roblox</h1>
+            <div class="options">
+              <button class="option" type="button" onclick="mostrarAviso()">
+                ↪ Entrar com Roblox
+              </button>
+              <button class="option bio" type="button" onclick="mostrarAviso()">
+                ▣ Entrar pela bio
+                <span class="hint">Conta menor de 13 anos</span>
+              </button>
+            </div>
+            <p id="status" aria-live="polite"></p>
+          </section>
+        </main>
+        <a class="back" href="/">‹ &nbsp; Voltar</a>
         <script>
           function mostrarAviso() {
             document.getElementById("status").textContent =
