@@ -56,7 +56,12 @@ app.post("/api/roblox/bio/iniciar", async (req, res) => {
     if (!user) return res.status(404).json({ error: "Não encontramos esse nome de usuário Roblox. Confira a digitação e tente novamente." });
 
     const code = createBioCode();
-    pendingBioCodes.set(String(user.id), { code, expiresAt: Date.now() + 10 * 60 * 1000 });
+    pendingBioCodes.set(String(user.id), {
+      code,
+      username: user.name,
+      avatarUrl: user.avatarUrl,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    });
     return res.json({
       userId: user.id,
       username: user.name,
@@ -96,21 +101,27 @@ app.post("/api/roblox/bio/verificar", async (req, res) => {
     }
 
     pendingBioCodes.delete(userId);
-    return res.json({ success: true, username: profile.name, message: "Bio verificada com sucesso!" });
+    return res.json({
+      success: true,
+      userId,
+      username: profile.name,
+      avatarUrl: pending.avatarUrl,
+      message: "Bio verificada com sucesso!",
+    });
   } catch (error) {
     console.error("Falha ao verificar a bio pública da Roblox:", error.message);
     return res.status(502).json({ error: error.message || "Não foi possível verificar a bio agora." });
   }
 });
 
-function sendHomePage(_req, res) {
+function sendLandingPage(_req, res) {
   res.send(`
     <!doctype html>
     <html lang="pt-br">
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Início | Exército Brasileiro</title>
+        <title>Exército Brasileiro</title>
         <style>
           * { box-sizing: border-box; }
           body { margin: 0; min-height: 100vh; color: #eef5f0; background: radial-gradient(ellipse at center, #183328 0%, #101a16 48%, #0b100e 100%); font-family: Arial, Helvetica, sans-serif; }
@@ -136,7 +147,7 @@ function sendHomePage(_req, res) {
       <body>
         <header>
           <div class="brand">EB | EXÉRCITO BRASILEIRO<span>COMUNIDADE NO ROBLOX</span></div>
-          <nav><a href="/inicio">INÍCIO</a><a href="/inicio#acesso">ACESSO</a></nav>
+          <nav><a href="/inicio">INÍCIO</a><a href="#acesso">ACESSO</a></nav>
         </header>
         <main>
           <section class="menu" id="acesso">
@@ -151,9 +162,125 @@ function sendHomePage(_req, res) {
           </section>
         </main>
         <footer>Portal da comunidade · Site em desenvolvimento</footer>
+        <script>function mostrarAviso() { document.getElementById("status").textContent = "A conexão de login ainda será configurada."; }</script>
+      </body>
+    </html>
+  `);
+}
+
+function sendDashboardPage(_req, res) {
+  res.send(`
+    <!doctype html>
+    <html lang="pt-br">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Início | EB DELTANO</title>
+        <style>
+          * { box-sizing: border-box; }
+          body { margin: 0; min-height: 100vh; color: #edf5f0; background: #0b100e; font-family: Arial, Helvetica, sans-serif; }
+          .layout { min-height: 100vh; }
+          .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 2; width: 276px; padding: 20px 14px; overflow-y: auto; background: linear-gradient(180deg, #252b29 0%, #151b18 100%); border-right: 1px solid #ffffff14; }
+          .side-header { display: flex; align-items: center; gap: 12px; padding: 2px 3px 17px; border-bottom: 1px dashed #23c87588; }
+          .crest { width: 48px; height: 48px; display: grid; place-items: center; flex: 0 0 48px; border-radius: 15px; color: #35ed8c; background: linear-gradient(145deg, #343d39, #171d1a); box-shadow: 0 4px 14px #0007; font-size: 27px; font-weight: 900; }
+          .side-title { flex: 1; font-size: 18px; font-weight: 900; letter-spacing: .3px; }
+          .notice { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 10px; color: #e9f1ec; background: transparent; cursor: pointer; }
+          .notice:hover { background: #ffffff12; }
+          .notice svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+          .account-card { margin-top: 20px; padding: 11px; border: 1px solid #28cf7a8a; border-radius: 18px; background: #121916; box-shadow: 0 10px 24px #0003; }
+          .card-notch { width: 24px; height: 5px; margin: 0 auto 9px; border-radius: 8px; background: #080c0a; }
+          .account-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+          .account-avatar { width: 43px; height: 43px; flex: 0 0 43px; overflow: hidden; display: grid; place-items: center; border: 2px solid #22d77a; border-radius: 12px; background: #25302a; color: #43ee91; font-weight: 900; }
+          .account-avatar img { width: 100%; height: 100%; object-fit: cover; display: none; }
+          .account-meta { min-width: 0; }
+          .account-name { max-width: 176px; margin: 0 0 3px; overflow: hidden; color: #f3f7f4; font-size: 14px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+          .account-rank { margin: 0; color: #aebbb2; font-size: 12px; }
+          .side-nav { display: grid; gap: 7px; margin-top: 22px; }
+          .side-nav a { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; color: #bdc9c1; font-size: 14px; font-weight: 700; text-decoration: none; }
+          .side-nav a:hover, .side-nav a.active { color: #45ee98; background: #ffffff0c; }
+          .nav-icon { width: 20px; text-align: center; font-size: 17px; }
+          .main-area { min-height: 100vh; margin-left: 276px; display: flex; flex-direction: column; }
+          .topbar { height: 68px; display: flex; align-items: center; justify-content: flex-end; padding: 0 34px; border-bottom: 1px solid #ffffff12; background: #0b100ecc; }
+          .topbar a { color: #c5d0c9; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-decoration: none; }
+          .dashboard-main { width: min(100%, 1080px); margin: auto; padding: 48px 32px; }
+          .welcome { padding: clamp(28px, 6vw, 64px) 20px; text-align: center; }
+          .eyebrow { margin-bottom: 16px; color: #42f59b; font-size: 12px; font-weight: bold; letter-spacing: 4px; }
+          h1 { margin: 0; font-size: clamp(38px, 6vw, 72px); line-height: 1.04; letter-spacing: 1px; }
+          .subtitle { max-width: 650px; margin: 22px auto 30px; color: #b7c5bc; font-size: 17px; line-height: 1.6; }
+          .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+          .action { display: inline-flex; min-width: 210px; justify-content: center; padding: 15px 22px; border: 1px solid #42f59b; border-radius: 10px; color: #07140d; background: linear-gradient(180deg, #49f5a0, #17bd69); font-weight: 800; text-decoration: none; }
+          .action.secondary { color: #edf5f0; background: #ffffff0a; }
+          .welcome-note { margin: 30px auto 0; color: #809087; font-size: 13px; }
+          @media (max-width: 760px) {
+            .sidebar { position: relative; width: 100%; padding: 12px 14px; overflow: visible; }
+            .side-header { padding-bottom: 10px; }
+            .crest { width: 42px; height: 42px; flex-basis: 42px; }
+            .side-title { font-size: 16px; }
+            .account-card { margin-top: 12px; }
+            .side-nav { display: flex; overflow-x: auto; margin-top: 10px; }
+            .side-nav a { flex: 0 0 auto; padding: 9px 10px; }
+            .main-area { min-height: calc(100vh - 220px); margin-left: 0; }
+            .topbar { height: 48px; padding: 0 18px; }
+            .dashboard-main { padding: 24px 16px; }
+          }
+          @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+        </style>
+      </head>
+      <body>
+        <div class="layout">
+          <aside class="sidebar" aria-label="Menu lateral">
+            <div class="side-header">
+              <div class="crest" aria-hidden="true">⏫</div>
+              <div class="side-title">EB DELTANO</div>
+              <button class="notice" type="button" aria-label="Notificações" title="Notificações">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+              </button>
+            </div>
+            <section class="account-card" aria-label="Conta Roblox verificada">
+              <div class="card-notch" aria-hidden="true"></div>
+              <div class="account-row">
+                <div class="account-avatar"><span id="avatar-fallback">EB</span><img id="sidebar-avatar" alt="Avatar Roblox"></div>
+                <div class="account-meta"><p class="account-name" id="sidebar-username">Visitante</p><p class="account-rank">Civil</p></div>
+              </div>
+            </section>
+            <nav class="side-nav">
+              <a class="active" href="/inicio"><span class="nav-icon">⌂</span>Início</a>
+              <a href="/entrar-roblox"><span class="nav-icon">◉</span>Conta Roblox</a>
+              <a href="#comunidade"><span class="nav-icon">◇</span>Comunidade</a>
+            </nav>
+          </aside>
+          <div class="main-area">
+            <header class="topbar"><a href="/">SAIR PARA O PORTAL</a></header>
+            <main class="dashboard-main">
+              <section class="welcome" id="comunidade">
+                <div class="eyebrow">PORTAL OFICIAL QUARTEL GERAL</div>
+                <h1>EXÉRCITO<br>BRASILEIRO</h1>
+                <p class="subtitle">Acesse o portal da comunidade e acompanhe as atividades do grupo.</p>
+                <div class="actions">
+                  <a class="action" href="/entrar-roblox">Acessar conta Roblox</a>
+                  <a class="action secondary" href="#comunidade">Comunidade</a>
+                </div>
+                <p class="welcome-note">Bem-vindo ao portal da comunidade.</p>
+              </section>
+            </main>
+          </div>
+        </div>
         <script>
-          function mostrarAviso() {
-            document.getElementById("status").textContent = "A conexão de login ainda será configurada.";
+          try {
+            const verifiedAccount = JSON.parse(sessionStorage.getItem("ebVerifiedRoblox") || "null");
+            if (verifiedAccount && typeof verifiedAccount.username === "string") {
+              document.getElementById("sidebar-username").textContent = "@" + verifiedAccount.username;
+              if (typeof verifiedAccount.avatarUrl === "string" && verifiedAccount.avatarUrl.startsWith("https://")) {
+                const avatar = document.getElementById("sidebar-avatar");
+                avatar.onload = () => {
+                  avatar.style.display = "block";
+                  document.getElementById("avatar-fallback").style.display = "none";
+                };
+                avatar.src = verifiedAccount.avatarUrl;
+              }
+            }
+          } catch (_error) {
+            sessionStorage.removeItem("ebVerifiedRoblox");
           }
         </script>
       </body>
@@ -161,8 +288,8 @@ function sendHomePage(_req, res) {
   `);
 }
 
-app.get("/", sendHomePage);
-app.get("/inicio", sendHomePage);
+app.get("/", sendLandingPage);
+app.get("/inicio", sendDashboardPage);
 
 app.get("/entrar-roblox", (_req, res) => {
   res.send(`
@@ -251,7 +378,6 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
           .back { position: fixed; left: 24px; bottom: 24px; padding: 11px 20px; border: 1px solid #ffffff40; border-radius: 24px; color: #eef5f0; background: #0b100ecc; font-weight: bold; text-decoration: none; }
           .back:hover { border-color: #42f59b; }
           @media (max-width: 520px) { main { padding: 28px 18px 90px; } .profile-card { align-items: flex-start; gap: 12px; } .avatar-frame { flex-basis: 110px; width: 110px; height: 110px; } .profile-name { font-size: 19px; } .code-display { font-size: 15px; } .back { left: 16px; bottom: 16px; } }
-          @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.8s; } }
         </style>
       </head>
       <body>
@@ -282,9 +408,7 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
               </div>
             </section>
             <p id="message" class="message" role="status" aria-live="polite"></p>
-            <div id="redirect-status" class="redirect-status" role="status" aria-live="polite">
-              <span class="spinner" aria-hidden="true"></span><span>Redirecionando...</span>
-            </div>
+            <div id="redirect-status" class="redirect-status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Redirecionando...</span></div>
           </section>
         </main>
         <a class="back" href="/entrar-roblox">‹ &nbsp; Voltar</a>
@@ -295,6 +419,8 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
           const message = document.getElementById("message");
           let activeUserId = null;
           let activeCode = null;
+          let activeUsername = null;
+          let activeAvatarUrl = null;
 
           function showMessage(text, type) {
             message.textContent = text;
@@ -323,6 +449,8 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
 
               activeUserId = String(result.userId);
               activeCode = result.code;
+              activeUsername = result.username;
+              activeAvatarUrl = result.avatarUrl;
               document.getElementById("profile-name").textContent = "@" + result.username;
               document.getElementById("bio-code").textContent = result.code;
               document.getElementById("profile-card").hidden = false;
@@ -374,6 +502,15 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
               const result = await response.json();
               if (!response.ok) throw new Error(result.error || "Não foi possível verificar a bio.");
 
+              try {
+                sessionStorage.setItem("ebVerifiedRoblox", JSON.stringify({
+                  userId: result.userId,
+                  username: result.username || activeUsername,
+                  avatarUrl: result.avatarUrl || activeAvatarUrl,
+                }));
+              } catch (_storageError) {
+                // The verified page still redirects if browser storage is unavailable.
+              }
               showMessage(result.message + " Conta: @" + result.username, "success");
               document.getElementById("steps").style.display = "none";
               document.getElementById("redirect-status").classList.add("visible");
