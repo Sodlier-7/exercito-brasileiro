@@ -16,8 +16,7 @@ function createBioCode() {
     "capitao", "guerrilheiro", "fortaleza", "comando", "missao", "bravo",
     "vitoria", "sentinela", "batalhao", "patrono", "exercito", "altiva",
   ];
-  const word = words[crypto.randomInt(words.length)];
-  return `eb-do-biel-${word}`;
+  return `eb-do-biel-${words[crypto.randomInt(words.length)]}`;
 }
 
 async function getRobloxUser(username) {
@@ -27,10 +26,7 @@ async function getRobloxUser(username) {
     body: JSON.stringify({ usernames: [username], excludeBannedUsers: true }),
     signal: AbortSignal.timeout(10000),
   });
-
-  if (!lookupResponse.ok) {
-    throw new Error("Não foi possível consultar a Roblox agora. Tente novamente.");
-  }
+  if (!lookupResponse.ok) throw new Error("Não foi possível consultar a Roblox agora. Tente novamente.");
 
   const lookupData = await lookupResponse.json();
   const user = lookupData.data && lookupData.data[0];
@@ -41,11 +37,8 @@ async function getRobloxUser(username) {
   avatarUrl.searchParams.set("size", "150x150");
   avatarUrl.searchParams.set("format", "Png");
   avatarUrl.searchParams.set("isCircular", "false");
-
   const avatarResponse = await fetch(avatarUrl, { signal: AbortSignal.timeout(10000) });
-  if (!avatarResponse.ok) {
-    throw new Error("A conta foi encontrada, mas não foi possível carregar o avatar.");
-  }
+  if (!avatarResponse.ok) throw new Error("A conta foi encontrada, mas não foi possível carregar o avatar.");
 
   const avatarData = await avatarResponse.json();
   return { ...user, avatarUrl: avatarData.data && avatarData.data[0] && avatarData.data[0].imageUrl };
@@ -54,23 +47,16 @@ async function getRobloxUser(username) {
 app.post("/api/roblox/bio/iniciar", async (req, res) => {
   const rawUsername = typeof req.body.username === "string" ? req.body.username.trim() : "";
   const username = rawUsername.startsWith("@") ? rawUsername.slice(1) : rawUsername;
-
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
     return res.status(400).json({ error: "Informe um nome de usuário Roblox válido (3 a 20 caracteres), sem nick de exibição." });
   }
 
   try {
     const user = await getRobloxUser(username);
-    if (!user) {
-      return res.status(404).json({ error: "Não encontramos esse nome de usuário Roblox. Confira a digitação e tente novamente." });
-    }
+    if (!user) return res.status(404).json({ error: "Não encontramos esse nome de usuário Roblox. Confira a digitação e tente novamente." });
 
     const code = createBioCode();
-    pendingBioCodes.set(String(user.id), {
-      code,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-    });
-
+    pendingBioCodes.set(String(user.id), { code, expiresAt: Date.now() + 10 * 60 * 1000 });
     return res.json({
       userId: user.id,
       username: user.name,
@@ -86,9 +72,7 @@ app.post("/api/roblox/bio/iniciar", async (req, res) => {
 });
 
 app.post("/api/roblox/bio/verificar", async (req, res) => {
-  const userId = typeof req.body.userId === "string" || typeof req.body.userId === "number"
-    ? String(req.body.userId)
-    : "";
+  const userId = typeof req.body.userId === "string" || typeof req.body.userId === "number" ? String(req.body.userId) : "";
   const code = typeof req.body.code === "string" ? req.body.code.trim().toLowerCase() : "";
   const pending = pendingBioCodes.get(userId);
 
@@ -99,18 +83,13 @@ app.post("/api/roblox/bio/verificar", async (req, res) => {
     pendingBioCodes.delete(userId);
     return res.status(410).json({ error: "O código expirou. Gere um novo código para continuar." });
   }
-  if (pending.code !== code) {
-    return res.status(400).json({ error: "O código informado não corresponde ao código gerado." });
-  }
+  if (pending.code !== code) return res.status(400).json({ error: "O código informado não corresponde ao código gerado." });
 
   try {
     const profileResponse = await fetch(`https://users.roblox.com/v1/users/${encodeURIComponent(userId)}`, {
       signal: AbortSignal.timeout(10000),
     });
-    if (!profileResponse.ok) {
-      throw new Error("Não foi possível consultar a bio pública da conta. Tente novamente.");
-    }
-
+    if (!profileResponse.ok) throw new Error("Não foi possível consultar a bio pública da conta. Tente novamente.");
     const profile = await profileResponse.json();
     if (typeof profile.description !== "string" || !profile.description.includes(code)) {
       return res.status(400).json({ error: "Ainda não encontramos o código na bio pública. Coloque o código na bio da Roblox e tente novamente." });
@@ -124,14 +103,14 @@ app.post("/api/roblox/bio/verificar", async (req, res) => {
   }
 });
 
-app.get("/", (_req, res) => {
+function sendHomePage(_req, res) {
   res.send(`
     <!doctype html>
     <html lang="pt-br">
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Exército Brasileiro</title>
+        <title>Início | Exército Brasileiro</title>
         <style>
           * { box-sizing: border-box; }
           body { margin: 0; min-height: 100vh; color: #eef5f0; background: radial-gradient(ellipse at center, #183328 0%, #101a16 48%, #0b100e 100%); font-family: Arial, Helvetica, sans-serif; }
@@ -157,7 +136,7 @@ app.get("/", (_req, res) => {
       <body>
         <header>
           <div class="brand">EB | EXÉRCITO BRASILEIRO<span>COMUNIDADE NO ROBLOX</span></div>
-          <nav><a href="/">INÍCIO</a><a href="#acesso">ACESSO</a></nav>
+          <nav><a href="/inicio">INÍCIO</a><a href="/inicio#acesso">ACESSO</a></nav>
         </header>
         <main>
           <section class="menu" id="acesso">
@@ -180,7 +159,10 @@ app.get("/", (_req, res) => {
       </body>
     </html>
   `);
-});
+}
+
+app.get("/", sendHomePage);
+app.get("/inicio", sendHomePage);
 
 app.get("/entrar-roblox", (_req, res) => {
   res.send(`
@@ -204,28 +186,21 @@ app.get("/entrar-roblox", (_req, res) => {
           .hint { display: block; margin-top: 5px; font-size: 12px; font-weight: 500; opacity: .8; }
           #status { min-height: 22px; margin-top: 18px; color: #a9b8af; font-size: 14px; }
           .back { position: fixed; left: 24px; bottom: 24px; padding: 11px 20px; border: 1px solid #ffffff40; border-radius: 24px; color: #eef5f0; background: #0b100ecc; font-size: 15px; font-weight: bold; text-decoration: none; }
-          .back:hover { border-color: #42f59b; }
           @media (max-width: 480px) { main { padding-right: 20px; padding-left: 20px; } .back { left: 16px; bottom: 16px; } }
         </style>
       </head>
       <body>
-        <main>
-          <section class="content">
-            <div class="eyebrow">PORTAL OFICIAL</div>
-            <h1>Entrar com Roblox</h1>
-            <div class="options">
-              <button class="option" type="button" onclick="mostrarAviso()">↪ Entrar com Roblox</button>
-              <a class="option bio" href="/roblox-entrar/entrar-pela-bio">▣ Entrar pela bio<span class="hint">Conta menor de 13 anos</span></a>
-            </div>
-            <p id="status" aria-live="polite"></p>
-          </section>
-        </main>
+        <main><section class="content">
+          <div class="eyebrow">PORTAL OFICIAL</div>
+          <h1>Entrar com Roblox</h1>
+          <div class="options">
+            <button class="option" type="button" onclick="mostrarAviso()">↪ Entrar com Roblox</button>
+            <a class="option bio" href="/roblox-entrar/entrar-pela-bio">▣ Entrar pela bio<span class="hint">Conta menor de 13 anos</span></a>
+          </div>
+          <p id="status" aria-live="polite"></p>
+        </section></main>
         <a class="back" href="/">‹ &nbsp; Voltar</a>
-        <script>
-          function mostrarAviso() {
-            document.getElementById("status").textContent = "A conexão de login ainda será configurada.";
-          }
-        </script>
+        <script>function mostrarAviso() { document.getElementById("status").textContent = "A conexão de login ainda será configurada."; }</script>
       </body>
     </html>
   `);
@@ -269,9 +244,14 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
           .message { min-height: 24px; margin-top: 14px; color: #b7c5bc; line-height: 1.5; }
           .message.error { color: #ffaaa5; }
           .message.success { color: #42f59b; }
+          .redirect-status { display: none; align-items: center; gap: 10px; width: fit-content; margin-top: 14px; color: #42f59b; font-weight: 700; }
+          .redirect-status.visible { display: flex; }
+          .spinner { width: 18px; height: 18px; border: 2px solid #42f59b55; border-top-color: #42f59b; border-radius: 50%; animation: spin .75s linear infinite; }
+          @keyframes spin { to { transform: rotate(360deg); } }
           .back { position: fixed; left: 24px; bottom: 24px; padding: 11px 20px; border: 1px solid #ffffff40; border-radius: 24px; color: #eef5f0; background: #0b100ecc; font-weight: bold; text-decoration: none; }
           .back:hover { border-color: #42f59b; }
           @media (max-width: 520px) { main { padding: 28px 18px 90px; } .profile-card { align-items: flex-start; gap: 12px; } .avatar-frame { flex-basis: 110px; width: 110px; height: 110px; } .profile-name { font-size: 19px; } .code-display { font-size: 15px; } .back { left: 16px; bottom: 16px; } }
+          @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.8s; } }
         </style>
       </head>
       <body>
@@ -280,7 +260,6 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
             <div class="eyebrow">PORTAL OFICIAL QUARTEL GERAL</div>
             <h1>Entra pela Bio</h1>
             <p class="intro">Para conseguirmos verificar sua conta da Roblox pela bio, iremos lhe gerar um código para você colocar na bio e logo em seguida apertar no botão de “Verificar”.</p>
-
             <form id="username-form">
               <label for="username">Informe seu usuário<span class="label-note">(Não funciona com nick de exibição)</span></label>
               <div class="username-row">
@@ -288,17 +267,13 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
                 <button id="lookup-button" type="submit">Verificar</button>
               </div>
             </form>
-
             <section id="profile-card" class="profile-card" aria-live="polite" aria-label="Perfil Roblox" hidden>
               <div class="avatar-frame"><span id="avatar-placeholder">O avatar aparecerá aqui</span><img id="avatar" alt="Avatar da conta Roblox"></div>
               <div class="profile-info">
-                <p class="profile-label">Nick no Roblox</p>
-                <p id="profile-name" class="profile-name"></p>
-                <p class="code-label">Código da bio</p>
-                <p id="bio-code" class="code-display"></p>
+                <p class="profile-label">Nick no Roblox</p><p id="profile-name" class="profile-name"></p>
+                <p class="code-label">Código da bio</p><p id="bio-code" class="code-display"></p>
               </div>
             </section>
-
             <section id="steps" class="steps">
               <p>Adicione o código acima à bio pública do seu perfil Roblox. O código expira em 10 minutos. Depois, volte aqui e confirme a bio. Nunca informe sua senha, cookie ou código de autenticação.</p>
               <div class="verify-row">
@@ -307,10 +282,12 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
               </div>
             </section>
             <p id="message" class="message" role="status" aria-live="polite"></p>
+            <div id="redirect-status" class="redirect-status" role="status" aria-live="polite">
+              <span class="spinner" aria-hidden="true"></span><span>Redirecionando...</span>
+            </div>
           </section>
         </main>
         <a class="back" href="/entrar-roblox">‹ &nbsp; Voltar</a>
-
         <script>
           const form = document.getElementById("username-form");
           const lookupButton = document.getElementById("lookup-button");
@@ -331,6 +308,7 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
             showMessage("Consultando o usuário e carregando o avatar público da Roblox...");
             document.getElementById("steps").style.display = "none";
             document.getElementById("profile-card").hidden = true;
+            document.getElementById("redirect-status").classList.remove("visible");
             activeUserId = null;
             activeCode = null;
 
@@ -395,11 +373,14 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
               });
               const result = await response.json();
               if (!response.ok) throw new Error(result.error || "Não foi possível verificar a bio.");
+
               showMessage(result.message + " Conta: @" + result.username, "success");
               document.getElementById("steps").style.display = "none";
+              document.getElementById("redirect-status").classList.add("visible");
+              verifyButton.textContent = "Verificado";
+              window.setTimeout(() => window.location.assign("/inicio"), 1500);
             } catch (error) {
               showMessage(error.message, "error");
-            } finally {
               verifyButton.disabled = false;
               verifyButton.textContent = "Verificar bio";
             }
