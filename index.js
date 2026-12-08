@@ -27,8 +27,8 @@ let discordBot = null;
 const HIERARCHY_SECTIONS = [
   { title: "[ADM-G] Administração Geral", ranks: [248, 249, 250, 251, 253, 254, 255], color: "#f6c453" },
   { title: "[Dev] Developer", ranks: [252], color: "#47d7ff" },
-  { title: "[AC] Alto Comando do Exército", ranks: [50, 100], color: "#ff695f" },
-  { title: "[ADM] Administração", ranks: [26, 29, 31, 32], color: "#d8c8ff" },
+  { title: "[AC] Alto Comando do Exército", ranks: [150, 200], color: "#ff695f" },
+  { title: "[ADM] Administração", ranks: [96, 97, 98, 99, 100, 101, 102], color: "#d8c8ff" },
   { title: "[OF-GEN] Oficiais Generais", ranks: [21, 22, 23, 24], color: "#e8ed40" },
   { title: "[OF-SP] Oficiais Superiores", ranks: [13, 14, 15], color: "#ff9b40" },
   { title: "[OF-IN] Oficiais Intermédiarios", ranks: [12], color: "#d7ad45" },
