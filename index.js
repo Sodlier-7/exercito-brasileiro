@@ -397,6 +397,7 @@ async function syncDiscordRolesForMember(guild, discordUserId, membership) {
   const removableRoles = member.roles.cache.filter(role =>
     role.id !== guild.id &&
     !role.managed &&
+    !desiredRoleIds.has(role.id) &&
     role.position < botMember.roles.highest.position
   );
   const addRoles = [...desiredRoleIds].filter(id => {
