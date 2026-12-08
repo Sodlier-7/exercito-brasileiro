@@ -2270,16 +2270,17 @@ app.get("/api/painel/cargos", requireAuth, requireRoleManagerOwner, async (req, 
   }
 });
 
-app.post("/api/painel/cargos/criar-lista", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-bulk-create", 2, 60000), async (req, res) => {
-  try {
-    const { guild } = await getManageableDiscordGuild(req.body?.guildId);
-    const roleNames = [
+
+
+const ROBLOX_INSTITUTIONAL_ROLES = [
   "Praças Do Exército - ExBr",
   "Graduados - ExBr",
   "Praças - Especiais",
   "Oficiais Subalternos - ExBr",
   "Oficiais Intermediário",
   "Oficiais Superiores - Exbr",
+  "Oficiais Generais - ExBr",
+  "Alto Escalão - ExBr",
   "[SAREx] Serviço de Assistência Religiosa Do Exército",
   "C.E.E | Corregedoria Geral Do Exército",
   "(CDE) Centro Divisional Do Exército",
@@ -2294,7 +2295,6 @@ app.post("/api/painel/cargos/criar-lista", requireAuth, requireRoleManagerOwner,
   "Vice Presidente Supremo Tribunal",
   "Presidente Supremo Tribunal",
   "Juiz Supremo Tribunal",
-  "Oficiais Generais - ExBr",
   "[Dev-T] Developer Teste",
   "[MD] Ministro Defesa",
   "[SGEx] Secretária Geral Do Exército",
@@ -2307,7 +2307,6 @@ app.post("/api/painel/cargos/criar-lista", requireAuth, requireRoleManagerOwner,
   "Administração [Chaves]",
   "Auxiliadores Administração [Chaves]",
   "Dono Administração [Chaves]",
-  "Alto Escalão - ExBr",
   "[Dev] Developer",
   "Sub Holder",
   "Holder",
@@ -2316,26 +2315,68 @@ app.post("/api/painel/cargos/criar-lista", requireAuth, requireRoleManagerOwner,
   "Sub Creator Of Exército",
   "Creator Of Exército"
 ];
-    const existingNames = new Set(guild.roles.cache.map(role => role.name.trim().toLocaleLowerCase("pt-BR")));
-    const created = [];
-    const skipped = [];
-    for (const name of roleNames) {
+
+app.get("/api/painel/roblox/cargos", requireAuth, requireRoleManagerOwner, async (_req, res) => {
+  try {
+    const roles = await getGroupRoles();
+    res.set("Cache-Control", "no-store");
+    res.json({ groupId: ROBLOX_GROUP_ID, roles, requested: ROBLOX_INSTITUTIONAL_ROLES });
+  } catch (error) {
+    res.status(502).json({ error: error.message || "Não foi possível consultar os cargos do grupo Roblox." });
+  }
+});
+
+app.post("/api/painel/roblox/cargos/criar-lista", requireAuth, requireRoleManagerOwner, rateLimit("roblox-group-role-bulk-create", 1, 300000), async (_req, res) => {
+  const created = [];
+  const skipped = [];
+  try {
+    const current = await getGroupRoles();
+    const existingNames = new Set(current.map(role => String(role.name || "").trim().toLocaleLowerCase("pt-BR")));
+    const usedRanks = new Set(current.map(role => Number(role.rank)).filter(rank => Number.isInteger(rank) && rank >= 1 && rank <= 254));
+    const missing = ROBLOX_INSTITUTIONAL_ROLES.filter(name => !existingNames.has(name.trim().toLocaleLowerCase("pt-BR")));
+    const freeRanks = [];
+    for (let rank = 1; rank <= 254; rank++) if (!usedRanks.has(rank)) freeRanks.push(rank);
+    if (missing.length > freeRanks.length) {
+      return res.status(409).json({ error: "Não há níveis de rank livres suficientes para criar todos os cargos que faltam sem reutilizar ranks existentes.", created, skipped });
+    }
+    for (let i = 0; i < ROBLOX_INSTITUTIONAL_ROLES.length; i++) {
+      const name = ROBLOX_INSTITUTIONAL_ROLES[i];
       const normalized = name.trim().toLocaleLowerCase("pt-BR");
       if (existingNames.has(normalized)) {
         skipped.push(name);
         continue;
       }
-      const role = await guild.roles.create({
-        name,
-        permissions: [],
-        reason: "Criação inicial dos cargos institucionais pelo gerenciador exclusivo do portal Roblox"
-      });
+      const rank = freeRanks.shift();
+      await robloxBotRequest(
+        "POST",
+        "https://groups.roblox.com/v1/groups/" + ROBLOX_GROUP_ID + "/rolesets/create",
+        { name, description: "", rank }
+      );
+      created.push({ name, rank });
       existingNames.add(normalized);
-      created.push({ id: role.id, name: role.name });
+      usedRanks.add(rank);
+      if (created.length < missing.length) await new Promise(resolve => setTimeout(resolve, 2200));
     }
-    res.json({ success: true, created, skipped, total: roleNames.length });
+    cachedRoles = null;
+    rolesCacheExpiresAt = 0;
+    const updated = await getGroupRoles();
+    res.json({
+      success: true,
+      created,
+      skipped,
+      total: ROBLOX_INSTITUTIONAL_ROLES.length,
+      roles: updated,
+      hierarchyNotice: "Os cargos foram enviados na ordem definida. Em grupos Roblox unificados, novos cargos são adicionados ao final da hierarquia; a API não permite reposicioná-los entre cargos existentes."
+    });
   } catch (error) {
-    res.status(400).json({ error: error.message || "Não foi possível criar a lista de cargos." });
+    cachedRoles = null;
+    rolesCacheExpiresAt = 0;
+    res.status(400).json({
+      error: error.message || "Não foi possível criar os cargos no grupo Roblox.",
+      created,
+      skipped,
+      partial: created.length > 0
+    });
   }
 });
 
