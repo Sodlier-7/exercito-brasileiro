@@ -2471,8 +2471,23 @@ app.get("/termos", (_req, res) => {
 
 app.listen(PORT, () => console.log(`Site disponível em http://localhost:${PORT}`));
 
+console.log("Discord: variável DISCORD_TOKEN presente:", Boolean(process.env.DISCORD_TOKEN));
+
 if (process.env.DISCORD_TOKEN) {
+  console.log("Discord: iniciando cliente...");
   discordBot = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+  discordBot.on("error", (error) => {
+    console.error("Discord client error:", error.code || "", error.message);
+  });
+  discordBot.on("shardError", (error) => {
+    console.error("Discord shard error:", error.code || "", error.message);
+  });
+  discordBot.on("shardDisconnect", (event, shardId) => {
+    console.warn("Discord shard desconectado:", shardId, event.code, event.reason || "");
+  });
+  discordBot.on("warn", (message) => {
+    console.warn("Discord warning:", message);
+  });
   discordBot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
     syncRobloxGroupAudit();
@@ -2481,8 +2496,8 @@ if (process.env.DISCORD_TOKEN) {
     setInterval(syncAllLinkedDiscordNicknames, 5 * 60 * 1000);
   });
   discordBot.login(process.env.DISCORD_TOKEN).catch((error) => {
-    console.error("Não foi possível conectar o bot. Confira o token no .env.");
-    console.error(error.message);
+    console.error("Não foi possível conectar o bot. Código:", error.code || "sem código");
+    console.error("Detalhe:", error.message);
   });
 } else {
   console.log("DISCORD_TOKEN não configurado; o site iniciará sem o bot.");
