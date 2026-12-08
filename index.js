@@ -320,6 +320,7 @@ async function processMemberAction(req, res, action) {
   try {
     const user = await getRobloxUser(username);
     if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
+    if (selectedUserId && (!/^\\d{1,20}$/.test(selectedUserId) || String(user.id) !== selectedUserId)) return res.status(400).json({ error: "O jogador selecionado não corresponde ao nick informado." });
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) {
       return res.status(400).json({ error: "Este usuário não faz parte do grupo." });
@@ -454,6 +455,68 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     tabs.append(deliveryTab);
     panel.append(tabs,deliveryView,revokeView);
     section.append(panel);
+    function attachMemberAutocomplete(input){
+      const list=document.createElement('div');
+      list.style.cssText='display:grid;gap:5px;margin-top:4px;position:relative;z-index:20';
+      input.parentElement.append(list);
+      let timer=null;
+      let requestNumber=0;
+      input.addEventListener('input',()=>{
+        const value=input.value.trim().replace(/^@/,'');
+        const current=++requestNumber;
+        if(timer)clearTimeout(timer);
+        list.replaceChildren();
+        if(value.length<2)return;
+        const loading=document.createElement('div');
+        loading.className='deliver-result-item';
+        loading.textContent='Pesquisando membros do grupo...';
+        list.append(loading);
+        timer=setTimeout(async()=>{
+          try{
+            const response=await fetch('/api/roblox/membros/buscar?q='+encodeURIComponent(value),{headers:{Accept:'application/json'}});
+            const data=await response.json();
+            if(current!==requestNumber)return;
+            list.replaceChildren();
+            if(!response.ok)throw new Error(data.error||'Falha na pesquisa.');
+            if(!Array.isArray(data.members)||!data.members.length){
+              const empty=document.createElement('div');
+              empty.className='deliver-result-item';
+              empty.textContent='Nenhum membro encontrado no grupo.';
+              list.append(empty);
+              return;
+            }
+            data.members.forEach(member=>{
+              const option=document.createElement('button');
+              option.type='button';
+              option.className='deliver-result-item';
+              option.style.cssText='text-align:left;width:100%;border:1px solid #ffffff20;background:#101a14;color:#f2f7f4;cursor:pointer';
+              option.textContent=member.username+(member.displayName&&member.displayName!==member.username?' · '+member.displayName:'')+(member.roleName?' · '+member.roleName:'');
+              option.addEventListener('click',()=>{
+                input.value=member.username;
+                input.dataset.robloxUserId=member.userId;
+                input.dispatchEvent(new Event('change',{bubbles:true}));
+                list.replaceChildren();
+              });
+              list.append(option);
+            });
+          }catch(error){
+            if(current!==requestNumber)return;
+            list.replaceChildren();
+            const message=document.createElement('div');
+            message.className='deliver-result-item err';
+            message.textContent=error.message;
+            list.append(message);
+          }
+        },280);
+      });
+      input.addEventListener('change',()=>{
+        if(!input.dataset.robloxUserId)list.replaceChildren();
+      });
+      input.addEventListener('keydown',event=>{
+        if(event.key==='Escape')list.replaceChildren();
+      });
+      return list;
+    }
     function showTab(which){
       const isDelivery=which==='delivery';
       deliveryView.hidden=!isDelivery;
@@ -481,6 +544,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     nickInput.placeholder='Digite o nick do militar';
     nickInput.autocomplete='off';
     nickWrap.append(nickLabel,nickInput);
+    attachMemberAutocomplete(nickInput);
     const lookupButton=document.createElement('button');
     lookupButton.type='button';
     lookupButton.className='channel-action secondary';
@@ -522,10 +586,11 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       lookupButton.disabled=true;
       lookupButton.textContent='Consultando...';
       try{
-        const response=await fetch('/api/roblox/membros/'+encodeURIComponent(username)+'/patente-atual',{headers:{Accept:'application/json'}});
+        const selectedUserId=nickInput.dataset.robloxUserId||'';
+        const response=await fetch('/api/roblox/membros/'+encodeURIComponent(username)+'/patente-atual'+(selectedUserId?'?userId='+encodeURIComponent(selectedUserId):''),{headers:{Accept:'application/json'}});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||'Não foi possível consultar a patente atual.');
-        checkedMember={username:data.username,currentRank:Number(data.currentRank),nextRoleId:Number(data.nextRoleId),currentRole:data.currentRole,nextRole:data.nextRole};
+        checkedMember={username:data.username,userId:data.userId,currentRank:Number(data.currentRank),nextRoleId:Number(data.nextRoleId),currentRole:data.currentRole,nextRole:data.nextRole};
         const current=document.createElement('div');
         current.className='deliver-result-item';
         current.textContent='Patente atual: ['+data.currentRank+'] '+data.currentRole;
@@ -545,6 +610,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       }
     });
     nickInput.addEventListener('input',()=>{
+      delete nickInput.dataset.robloxUserId;
       checkedMember=null;
       submitButton.disabled=true;
       currentRankBox.replaceChildren();
@@ -570,7 +636,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       submitButton.disabled=true;
       submitButton.textContent='Promovendo...';
       try{
-        const response=await fetch('/api/roblox/patentes/entregar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:checkedMember.username,reason})});
+        const response=await fetch('/api/roblox/patentes/entregar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:checkedMember.username,userId:checkedMember.userId,reason})});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||'Não foi possível promover o militar.');
         const ok=document.createElement('div');
@@ -580,6 +646,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         currentRankBox.replaceChildren();
         checkedMember=null;
         nickInput.value='';
+        delete nickInput.dataset.robloxUserId;
         reasonInput.value='';
       }catch(error){
         const err=document.createElement('div');
@@ -611,6 +678,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       usernameInput.maxLength=20;
       usernameInput.placeholder='Ex: Soldado_Biel';
       usernameWrap.append(usernameLabel,usernameInput);
+      attachMemberAutocomplete(usernameInput);
       const roleWrap=document.createElement('div');
       roleWrap.className='deliver-field';
       const roleLabel=document.createElement('label');
@@ -649,6 +717,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       revokeButton.addEventListener('click',async()=>{
         revokeResults.replaceChildren();
         const username=usernameInput.value.trim().replace(/^@/,'');
+        const userId=usernameInput.dataset.robloxUserId||'';
         const roleId=roleSelect.value;
         const reason=reasonInput.value.trim();
         if(!username||!roleId||!reason){
@@ -661,7 +730,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         revokeButton.disabled=true;
         revokeButton.textContent='Revogando patente...';
         try{
-          const response=await fetch('/api/roblox/patentes/revogar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,roleId:Number(roleId),reason})});
+          const response=await fetch('/api/roblox/patentes/revogar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,userId,roleId:Number(roleId),reason})});
           const data=await response.json();
           if(!response.ok)throw new Error(data.error||'Não foi possível revogar a patente.');
           const ok=document.createElement('div');
@@ -669,6 +738,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
           ok.textContent='✓ @'+data.username+': patente alterada de '+data.oldRole+' para '+data.newRole+'.';
           revokeResults.append(ok);
           usernameInput.value='';
+          delete usernameInput.dataset.robloxUserId;
           roleSelect.value='';
           reasonInput.value='';
         }catch(error){
@@ -957,11 +1027,38 @@ app.get("/api/roblox/hierarquia", async (_req, res) => {
   }
 });
 
+app.get("/api/roblox/membros/buscar", requireAuth, requireActionRank(9, "pesquisar membros"), rateLimit("member-search", 40, 60 * 1000), async (req, res) => {
+  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 30) : "";
+  if (query.length < 2) return res.json({ members: [] });
+  try {
+    if (!process.env.ROBLOX_BOT_COOKIE) return res.status(503).json({ error: "Pesquisa de membros indisponível: conta de integração não configurada." });
+    const endpoint = new URL("https://groups.roblox.com/v2/groups/" + ROBLOX_GROUP_ID + "/users/search");
+    endpoint.searchParams.set("query", query);
+    endpoint.searchParams.set("limit", "8");
+    endpoint.searchParams.set("includeRoles", "true");
+    const result = await robloxBotRequest("GET", endpoint.toString());
+    const members = (Array.isArray(result.data) ? result.data : []).map((item) => {
+      const user = item.user || item;
+      const role = item.role || (Array.isArray(item.roles) ? item.roles[0] : null) || {};
+      const userId = String(user.userId || user.id || item.userId || "");
+      const username = String(user.username || user.name || item.username || "");
+      const displayName = String(user.displayName || username);
+      return { userId, username, displayName, roleName: String(role.name || ""), roleRank: Number(role.rank) || 0 };
+    }).filter((member) => /^\d+$/.test(member.userId) && /^[A-Za-z0-9_]{3,20}$/.test(member.username));
+    return res.json({ members });
+  } catch (error) {
+    return res.status(502).json({ error: error.message || "Não foi possível pesquisar os membros do grupo." });
+  }
+});
+
 app.get("/api/roblox/membros/:username/patente-atual", requireAuth, requirePatentePermission, async (req, res) => {
   const username = String(req.params.username || "").trim().replace(/^@/, "");
+  const selectedUserId = typeof req.query.userId === "string" ? req.query.userId : "";
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
+  if (selectedUserId && !/^\\d{1,20}$/.test(selectedUserId)) return res.status(400).json({ error: "ID de usuário Roblox inválido." });
   try {
     const user = await getRobloxUser(username);
+    if (user && selectedUserId && String(user.id) !== selectedUserId) return res.status(400).json({ error: "O jogador selecionado mudou. Escolha o membro novamente." });
     if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este militar não faz parte do grupo." });
@@ -986,6 +1083,7 @@ app.get("/api/roblox/membros/:username/patente-atual", requireAuth, requirePaten
 
 app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission, async (req, res) => {
   const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
+  const selectedUserId = typeof req.body.userId === "string" ? req.body.userId : "";
   const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
   const executor = req.robloxSession.username;
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
@@ -993,6 +1091,7 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
   try {
     const user = await getRobloxUser(username);
     if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
+    if (selectedUserId && (!/^\\d{1,20}$/.test(selectedUserId) || String(user.id) !== selectedUserId)) return res.status(400).json({ error: "O jogador selecionado não corresponde ao nick informado." });
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este militar não faz parte do grupo." });
     const roles = await getGroupRoles();
@@ -1037,6 +1136,7 @@ app.get("/api/roblox/revogacao/permissao", requireAuth, async (req, res) => {
 
 app.post("/api/roblox/patentes/revogar", requireAuth, requireRevocationPermission, async (req, res) => {
   const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
+  const selectedUserId = typeof req.body.userId === "string" ? req.body.userId : "";
   const targetRoleId = Number(req.body.roleId);
   const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
