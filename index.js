@@ -67,6 +67,19 @@ async function initializeDatabase() {
     )
   `);
   await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS roblox_site_actions (
+      id BIGSERIAL PRIMARY KEY,
+      target_user_id VARCHAR(32) NOT NULL,
+      action_type VARCHAR(80) NOT NULL,
+      actor_user_id VARCHAR(32) NOT NULL,
+      actor_username VARCHAR(100) NOT NULL,
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      matched_at TIMESTAMPTZ
+    )
+  `);
+  await databasePool.query("CREATE INDEX IF NOT EXISTS idx_roblox_site_actions_match ON roblox_site_actions (target_user_id, action_type, created_at DESC) WHERE matched_at IS NULL");
+  await databasePool.query(`
     INSERT INTO roblox_audit_sync_state (id, initialized)
     VALUES (1, FALSE)
     ON CONFLICT (id) DO NOTHING
@@ -383,6 +396,34 @@ async function robloxBotRequest(method, endpoint, body) {
   return response.status === 204 ? {} : response.json().catch(() => ({}));
 }
 
+async function recordRobloxSiteAction(req, targetUser, actionType, details = {}) {
+  if (!databasePool || !req.robloxSession || !targetUser || !targetUser.id) return;
+  await requireDatabase();
+  await databasePool.query(
+    `INSERT INTO roblox_site_actions
+      (target_user_id, action_type, actor_user_id, actor_username, details)
+     VALUES ($1, $2, $3, $4, $5::jsonb)`,
+    [String(targetUser.id), String(actionType), String(req.robloxSession.userId),
+      String(req.robloxSession.username), JSON.stringify(details || {})]
+  );
+}
+
+function getAuditDescription(entry) {
+  const raw = entry.description || entry.changeDescription || entry.target || entry.targetUser
+    || entry.member || entry.metadata || entry.details || {};
+  if (typeof raw === "string") {
+    try { const parsed = JSON.parse(raw); if (parsed && typeof parsed === "object") return parsed; } catch (_error) {}
+  }
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+
+function getAuditTargetId(entry) {
+  const data = getAuditDescription(entry);
+  const target = entry.user || entry.target || entry.affectedUser || entry.member || {};
+  const value = data.TargetId || data.targetId || entry.userId || entry.targetUserId || target.userId || target.id;
+  return value === undefined || value === null ? "" : String(value);
+}
+
 function auditEntryKey(entry) {
   const id = entry && (entry.id || entry.auditLogId || entry.auditId);
   const stable = id ? String(id) : JSON.stringify(entry || {});
@@ -408,13 +449,13 @@ function buildRobloxAuditEmbed(entry) {
     PublishAnnouncement: "Comunicado Publicado", DeleteAnnouncement: "Comunicado Removido"
   };
   const actorUser = entry.actor && entry.actor.user;
-  const actor = actorUser && (actorUser.username || actorUser.displayName || actorUser.name)
+  const actor = entry.siteActorUsername
+    || actorUser && (actorUser.username || actorUser.displayName || actorUser.name)
     || entry.actor && (entry.actor.username || entry.actor.name)
     || entry.actorUser && (entry.actorUser.username || entry.actorUser.name)
-    || "Não informado";
-  const details = entry.description || entry.changeDescription || entry.target || entry.targetUser
-    || entry.member || entry.metadata || entry.details || {};
-  const data = typeof details === "object" && !Array.isArray(details) ? details : {};
+    || "EBDOBIEL (conta de execução)";
+  const details = getAuditDescription(entry);
+  const data = details;
   const timestampValue = entry.created || entry.createdAt || entry.timestamp;
   const timestamp = timestampValue ? new Date(timestampValue) : new Date();
   const embed = new EmbedBuilder()
@@ -481,6 +522,22 @@ async function syncRobloxGroupAudit() {
       );
       if (!inserted.rowCount || bootstrap) continue;
       try {
+        const targetId = getAuditTargetId(entry);
+        const expectedAction = String(entry.actionType || entry.action || "");
+        if (targetId) {
+          const attribution = await databasePool.query(
+            `SELECT id, actor_username
+             FROM roblox_site_actions
+             WHERE target_user_id = $1 AND action_type = $2
+               AND matched_at IS NULL AND created_at >= NOW() - INTERVAL '15 minutes'
+             ORDER BY created_at DESC LIMIT 1`,
+            [targetId, expectedAction]
+          );
+          if (attribution.rowCount) {
+            entry.siteActorUsername = attribution.rows[0].actor_username;
+            await databasePool.query("UPDATE roblox_site_actions SET matched_at = NOW() WHERE id = $1", [attribution.rows[0].id]);
+          }
+        }
         await channel.send({ embeds: [buildRobloxAuditEmbed(entry)], allowedMentions: { parse: [] } });
       } catch (sendError) {
         await databasePool.query("DELETE FROM roblox_audit_notifications WHERE audit_key = $1", [key]);
@@ -543,12 +600,15 @@ async function processMemberAction(req, res, action) {
         return res.status(400).json({ error: "Selecione uma patente válida, inferior à atual do militar e à sua própria patente." });
       }
       await setRobloxGroupRole(user.id, targetRole.id);
+      await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName, newRole: targetRole.name, reason });
       resultMessage = "@" + user.name + " foi rebaixado de " + membership.roleName + " para " + targetRole.name + ".";
     } else if (action === "exilio") {
       await removeRobloxGroupMember(user.id);
+      await recordRobloxSiteAction(req, user, "RemoveMember", { reason });
       resultMessage = "@" + user.name + " foi exilado do grupo.";
     } else if (action === "ban") {
       await banRobloxGroupMember(user.id);
+      await recordRobloxSiteAction(req, user, "BanMember", { reason });
       resultMessage = "@" + user.name + " foi banido do grupo.";
     } else {
       return res.status(400).json({ error: "Ação inválida." });
@@ -1541,6 +1601,7 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
     if (!targetRole || targetRole.rank >= 255) return res.status(400).json({ error: "Não existe uma próxima patente disponível para este militar." });
     if (!req.actorMembership || targetRole.rank >= req.actorMembership.roleRank) return res.status(403).json({ error: "Você só pode entregar patentes inferiores ao seu próprio Rank." });
     await setRobloxGroupRole(user.id, targetRole.id);
+    await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, reason });
 
     if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
@@ -1589,6 +1650,7 @@ app.post("/api/roblox/patentes/painel", requireAuth, requirePanelPermission, asy
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
     await setRobloxGroupRole(user.id, targetRole.id);
+    await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, reason });
     if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
         const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
@@ -1640,6 +1702,7 @@ app.post("/api/roblox/patentes/revogar", requireAuth, requireRevocationPermissio
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
     await setRobloxGroupRole(user.id, targetRole.id);
+    await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, reason });
     if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
         const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
