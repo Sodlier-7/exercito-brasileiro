@@ -18,7 +18,9 @@ const script = `<script id="channel-navigation-script">
     {title:'ENTRADA',channels:[
       {name:'Início',icon:'⌂',key:'inicio'},
       {name:'Discord',icon:'◉',key:'discord'},
-      {name:'Regras',icon:'≡',key:'regras'}
+      {name:'Regras',icon:'≡',key:'regras'},
+      {name:'Termos de Serviço',icon:'§',key:'termos'},
+      {name:'Privacidade',icon:'◇',key:'privacidade'}
     ]},
     {title:'Exército Brasileiro',channels:[
       {name:'Entregar',icon:'✦',key:'entregar'},
@@ -51,10 +53,31 @@ const script = `<script id="channel-navigation-script">
   function renderInicio(){if(inicioHTML)dashboard.innerHTML=inicioHTML;setActive('inicio');activeKey='inicio'}
 
   nav.className='channel-nav';nav.replaceChildren();
-  groups.forEach(group=>{const section=document.createElement('section');section.className='channel-category';const toggle=document.createElement('button');toggle.type='button';toggle.className='category-toggle';toggle.setAttribute('aria-expanded','true');const label=document.createElement('span');label.textContent=group.title;const chevron=document.createElement('span');chevron.className='category-chevron';chevron.textContent='▾';toggle.append(label,chevron);const list=document.createElement('div');list.className='channel-list';toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));list.hidden=open});group.channels.forEach(channel=>{const link=document.createElement('a');link.className='channel-link';link.href='#';link.dataset.channel=channel.key;link.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();channel.key==='inicio'?renderInicio():channel.key==='hierarquia'?location.assign('/hierarquia'):renderChannel(channel.key)});const icon=document.createElement('span');icon.className='channel-icon';icon.textContent=channel.icon;icon.setAttribute('aria-hidden','true');const name=document.createElement('span');name.textContent=channel.name;link.append(icon,name);list.append(link)});section.append(toggle,list);nav.append(section)});
+  groups.forEach(group=>{const section=document.createElement('section');section.className='channel-category';const toggle=document.createElement('button');toggle.type='button';toggle.className='category-toggle';toggle.setAttribute('aria-expanded','true');const label=document.createElement('span');label.textContent=group.title;const chevron=document.createElement('span');chevron.className='category-chevron';chevron.textContent='▾';toggle.append(label,chevron);const list=document.createElement('div');list.className='channel-list';toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));list.hidden=open});group.channels.forEach(channel=>{const link=document.createElement('a');link.className='channel-link';link.href='#';link.dataset.channel=channel.key;link.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();channel.key==='inicio'?renderInicio():['hierarquia','termos','privacidade'].includes(channel.key)?location.assign('/'+channel.key):renderChannel(channel.key)});const icon=document.createElement('span');icon.className='channel-icon';icon.textContent=channel.icon;icon.setAttribute('aria-hidden','true');const name=document.createElement('span');name.textContent=channel.name;link.append(icon,name);list.append(link)});section.append(toggle,list);nav.append(section)});
 
-  saveInicio();setActive(location.pathname==='/'?'inicio':'inicio');
+  saveInicio();setActive(location.pathname==='/hierarquia'?'hierarquia':'inicio');
 })();
 </script>`;
 
-express.response.send=function sendWithChannelNavigation(body){const path=this.req&&this.req.path;if(typeof body==='string'&&body.includes('</body>')&&(path==='/'||path==='/'||path==='\/inicio'||path==='\/hierarquia'))body=body.replace('</head>',styles+'</head>').replace('</body>',script+'</body>');return originalSend.call(this,body)};
+const publicNavigationStyles = `<style id="eb-public-navigation-styles">
+.eb-public-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px max(5%,calc((100% - 1120px)/2));border-bottom:1px solid #ffffff18;background:#0b100ecc}
+.eb-public-nav .eb-brand{color:#f3f7f4;font-size:14px;font-weight:900;letter-spacing:1px;text-decoration:none}
+.eb-public-nav nav{display:flex;flex-wrap:wrap;gap:16px}
+.eb-public-nav nav a{color:#bdc9c1;font-size:12px;font-weight:800;text-decoration:none}
+.eb-public-nav nav a:hover{color:#42f59b}
+.eb-public-footer{padding:16px;text-align:center;color:#829188;font-size:12px}
+.eb-public-footer a{margin:0 7px;color:#42f59b;text-decoration:none}
+@media(max-width:600px){.eb-public-nav{align-items:flex-start;flex-direction:column}.eb-public-nav nav{gap:12px}}
+</style>`;
+const publicNavigation = `<header class="eb-public-nav"><a class="eb-brand" href="/">EB | EXÉRCITO BRASILEIRO</a><nav aria-label="Navegação principal"><a href="/">Portal</a><a href="/entrar-roblox">Entrar com Roblox</a><a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer">Discord</a><a href="/termos">Termos</a><a href="/privacidade">Privacidade</a></nav></header>`;
+express.response.send=function sendWithUnifiedNavigation(body){
+  const path=this.req&&this.req.path;
+  if(typeof body==='string'&&body.includes('</body>')&&body.includes('<html')&&path!=='/'&&path!=='/inicio'&&path!=='/hierarquia'&&path!=='/auth/roblox/callback'){
+    body=body.replace('</head>',publicNavigationStyles+'</head>').replace('<body>','<body>'+publicNavigation);
+    if(path==='/entrar-roblox'||path==='/roblox-entrar/entrar-pela-bio'||path==='/termos'||path==='/privacidade'){
+      body=body.replace('</body>','<footer class="eb-public-footer">Portal do Exército Brasileiro · <a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></footer></body>');
+    }
+  }
+  if(typeof body==='string'&&body.includes('</body>')&&(path==='/'||path==='/inicio'||path==='/hierarquia'))body=body.replace('</head>',styles+'</head>').replace('</body>',script+'</body>');
+  return originalSend.call(this,body);
+};
