@@ -540,14 +540,16 @@ const channelNavigationScript = `<script id="channel-navigation-script">
               const option=document.createElement('button');
               option.type='button';
               option.className='deliver-result-item';
-              option.style.cssText='text-align:left;width:100%;border:1px solid #ffffff20;background:#101a14;color:#f2f7f4;cursor:pointer';
+              option.style.cssText='display:block;box-sizing:border-box;text-align:left;width:100%;min-height:44px;padding:12px 14px;border:1px solid #ffffff20;border-radius:9px;background:#101a14;color:#f2f7f4;cursor:pointer;touch-action:manipulation;pointer-events:auto';
               option.textContent=member.username+(member.displayName&&member.displayName!==member.username?' · '+member.displayName:'')+(member.roleName?' · '+member.roleName:'');
-              option.addEventListener('click',()=>{
+              const selectMember=()=>{
                 input.value=member.username;
-                input.dataset.robloxUserId=member.userId;
+                input.dataset.robloxUserId=String(member.userId);
                 input.dispatchEvent(new Event('change',{bubbles:true}));
                 list.replaceChildren();
-              });
+              };
+              option.addEventListener('pointerdown',event=>{event.preventDefault();selectMember()});
+              option.addEventListener('click',selectMember);
               list.append(option);
             });
           }catch(error){
@@ -717,9 +719,6 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     }catch(_e){}
     if(revokeAllowed){
       tabs.append(revokeTab);
-      const intro=document.createElement('p');
-      intro.className='channel-footnote';
-      intro.textContent='Informe o militar e escolha a patente de destino entre os Ranks 1 e 15.';
       const usernameWrap=document.createElement('div');
       usernameWrap.className='deliver-field';
       const usernameLabel=document.createElement('label');
@@ -859,9 +858,9 @@ const channelNavigationScript = `<script id="channel-navigation-script">
             const option=document.createElement('button');
             option.type='button';
             option.className='deliver-result-item';
-            option.style.cssText='text-align:left;width:100%;border:1px solid #ffffff20;background:#101a14;color:#f2f7f4;cursor:pointer';
+            option.style.cssText='display:block;box-sizing:border-box;text-align:left;width:100%;min-height:44px;padding:12px 14px;border:1px solid #ffffff20;border-radius:9px;background:#101a14;color:#f2f7f4;cursor:pointer;touch-action:manipulation;pointer-events:auto';
             option.textContent=member.username+(member.displayName&&member.displayName!==member.username?' · '+member.displayName:'')+(member.roleName?' · '+member.roleName:'');
-            option.addEventListener('click',()=>{
+            const selectMember=()=>{
               selectedMember=member;
               usernameInput.value=member.username;
               usernameInput.dataset.robloxUserId=String(member.userId);
@@ -872,7 +871,9 @@ const channelNavigationScript = `<script id="channel-navigation-script">
               info.textContent='Membro selecionado: '+member.username+' · Patente atual: '+(member.roleName||'Não informada')+' (Rank '+member.roleRank+').';
               memberInfo.append(info);
               if(roleSelect)populateLowerRanks(member.roleRank);
-            });
+            };
+            option.addEventListener('pointerdown',event=>{event.preventDefault();selectMember()});
+            option.addEventListener('click',selectMember);
             suggestions.append(option);
           });
         }catch(error){
@@ -1116,7 +1117,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     await loadLogs(true);
   }
 
-  function renderChannel(key){const page=pages[key];if(!page)return;saveInicio();setActive(key);dashboard.replaceChildren();const heading=document.createElement('h1');heading.className='page-title';const icon=document.createElement('span');icon.className='home-icon';icon.textContent=page.icon;heading.append(icon,document.createTextNode(page.title));const underline=document.createElement('div');underline.className='underline';const section=document.createElement('section');section.className='channel-page';const eyebrow=document.createElement('p');eyebrow.className='channel-eyebrow';eyebrow.textContent=page.category;const title=document.createElement('h2');title.textContent=page.title;const intro=document.createElement('p');intro.className='channel-page-intro';intro.textContent=page.intro;section.append(eyebrow,title,intro);const grid=document.createElement('div');grid.className='channel-info-grid';page.cards.forEach(item=>grid.append(card(item[0],item[1])));section.append(grid);
+  function renderChannel(key){const page=pages[key];if(!page)return;saveInicio();setActive(key);dashboard.replaceChildren();const heading=document.createElement('h1');heading.className='page-title';const icon=document.createElement('span');icon.className='home-icon';icon.textContent=page.icon;heading.append(icon,document.createTextNode(page.title));const underline=document.createElement('div');underline.className='underline';const section=document.createElement('section');section.className='channel-page';const eyebrow=document.createElement('p');eyebrow.className='channel-eyebrow';eyebrow.textContent=page.category;const title=document.createElement('h2');title.textContent=page.title;section.append(eyebrow,title);if(!page.deliver&&!page.memberAction){const intro=document.createElement('p');intro.className='channel-page-intro';intro.textContent=page.intro;section.append(intro);const grid=document.createElement('div');grid.className='channel-info-grid';page.cards.forEach(item=>grid.append(card(item[0],item[1])));section.append(grid)}
     if(page.deliver){mountDeliverUI(section)}
     if(page.memberAction){mountMemberActionUI(section,page.memberAction)}
     if(page.logs){mountLogsUI(section)}
