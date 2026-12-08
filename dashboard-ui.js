@@ -28,8 +28,8 @@ const script = `<script id="channel-navigation-script">
   ];
 
   const pages={
-    discord:{title:'Discord',icon:'◉',category:'ENTRADA',intro:'Faça parte da comunidade oficial do Exército Brasileiro e acompanhe avisos, treinamentos e atividades.',cards:[['Avisos','Acompanhe comunicados oficiais da comunidade.'],['Treinamentos','Confira as atividades divulgadas pela liderança.'],['Comunidade','Converse com os membros nos canais oficiais.']],action:'Entrar no servidor',url:'https://discord.gg/exercitobielebzinho'},
-    regras:{title:'Regras',icon:'≡',category:'ENTRADA',intro:'Consulte os documentos oficiais diretamente nesta página.',cards:[['Regras Gerais','Leia as orientações completas da organização.'],['Normas e Procedimentos','Confira os procedimentos oficiais aplicáveis aos membros.']],rules:true},
+    discord:{title:'Discord',icon:'◉',category:'Entrada',intro:'Faça parte da comunidade oficial do Exército Brasileiro e acompanhe avisos, treinamentos e atividades.',cards:[['Avisos','Acompanhe comunicados oficiais da comunidade.'],['Treinamentos','Confira as atividades divulgadas pela liderança.'],['Comunidade','Converse com os membros nos canais oficiais.']],action:'Entrar no servidor',url:'https://discord.gg/exercitobielebzinho'},
+    regras:{title:'Regras',icon:'≡',category:'Entrada',intro:'Consulte os documentos oficiais diretamente nesta página.',cards:[['Regras Gerais','Leia as orientações completas da organização.'],['Normas e Procedimentos','Confira os procedimentos oficiais aplicáveis aos membros.']],rules:true},
     entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Área para consultar e organizar entregas de patente após treinamentos ou revogações.',cards:[['Treino','Confirme a conclusão do treinamento.'],['Revogação','Use o procedimento indicado pela liderança.'],['Conferência','Verifique usuário, patente e motivo.']],note:'Esta página não altera patentes automaticamente.'},
     rebaixamento:{title:'Rebaixamento',icon:'↓',category:'Exército Brasileiro',intro:'Área informativa para consultar procedimentos de rebaixamento de patente.',cards:[['Autorização','Confirme a decisão da liderança.'],['Dados','Tenha usuário, patente e motivo.'],['Registro','Atualize os registros oficiais após a autorização.']],note:'Siga sempre os procedimentos e autorizações oficiais.'},
     exilio:{title:'Exílio',icon:'⛨',category:'Exército Brasileiro',intro:'Consulte orientações gerais sobre exílio e encaminhe dúvidas aos responsáveis.',cards:[['Análise','Reúna os dados relevantes.'],['Autorização','Confirme a decisão da liderança.'],['Procedimento','Siga as regras oficiais da organização.']],note:'Esta página não executa ações no grupo automaticamente.'}
@@ -67,7 +67,6 @@ const publicNavigationStyles = `<style id="eb-public-navigation-styles">
 @media(max-width:600px){.eb-public-nav{align-items:flex-start;flex-direction:column}.eb-public-nav nav{gap:12px}}
 </style>`;
 const publicNavigation = `<header class="eb-public-nav"><a class="eb-brand" href="/">EB | EXÉRCITO BRASILEIRO</a><nav aria-label="Navegação principal"><a href="/">Portal</a><a href="/entrar-roblox">Entrar com Roblox</a><a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer">Discord</a><a href="/termos">Termos</a><a href="/privacidade">Privacidade</a></nav></header>`;
-// Instala a navegação por aplicação, sem alterar globalmente o Express.
 module.exports = function registerDashboardUi(app) {
   app.use((req, res, next) => {
     const originalSend = res.send;
