@@ -1,0 +1,36 @@
+<section class="tk-admin">
+<header class="tk-head"><div><span>QUARTEL-GENERAL · ATENDIMENTO</span><h1>Sistema de tickets</h1><p>Configure o painel público e o fluxo de atendimento do Discord.</p></div><a href="/painel">← Voltar ao painel</a></header>
+<div id="tk-status">Carregando...</div>
+<section class="tk-card">
+<label>Servidor Discord<select id="tk-guild"></select></label>
+<div class="tk-grid">
+<label>ID do canal onde será publicado o embed<input id="tk-panel" placeholder="ID do canal"></label>
+<label>ID da categoria onde os tickets serão criados<input id="tk-parent" placeholder="ID da categoria"></label>
+<label>ID do cargo de atendimento (opcional)<input id="tk-role" placeholder="ID do cargo"></label>
+</div>
+<h2>Embed de abertura</h2>
+<label>Título<input id="tk-title" value="Central de Atendimento" maxlength="256"></label>
+<label>Descrição<textarea id="tk-desc" rows="3">Selecione abaixo o assunto do seu atendimento.</textarea></label>
+<h2>Categorias</h2><p>Uma categoria por linha: <b>Nome | Descrição</b>.</p>
+<textarea id="tk-cats" rows="6">Suporte geral | Dúvidas e orientações gerais.
+Denúncia | Relatar uma situação à administração.
+Recurso | Solicitar revisão de uma decisão.</textarea>
+<div class="tk-actions"><button id="tk-save">Salvar configuração</button><button id="tk-publish">Publicar embed no Discord</button></div>
+</section>
+<section class="tk-card"><h2>Recursos dos tickets</h2><div class="tk-features">
+<p><b>Privacidade:</b> canal individual visível ao solicitante e à equipe.</p><p><b>Claim:</b> atendente assume o ticket.</p><p><b>Editar:</b> alterar título e descrição.</p><p><b>Fechar:</b> bloqueia novas mensagens do solicitante.</p><p><b>Reabrir:</b> equipe pode reativar um ticket fechado.</p></div></section></section>
+<style>
+.tk-admin{max-width:1080px;margin:auto;color:#eee}.tk-head,.tk-card{padding:22px;border:1px solid #c5a65e44;border-radius:15px;background:linear-gradient(135deg,#293323,#171e17);margin-bottom:16px}.tk-head{display:flex;justify-content:space-between;gap:15px;align-items:center}.tk-head span{color:#dfcb91;font-size:10px;font-weight:900;letter-spacing:2px}.tk-head h1{margin:7px 0}.tk-head p,.tk-card p{color:#adb6a5;font-size:13px}.tk-head a{color:#dfcb91;text-decoration:none}.tk-card h2{margin:20px 0 10px;font-size:16px}.tk-card label{display:grid;gap:7px;margin:12px 0;color:#d4d7c8;font-size:12px;font-weight:800}.tk-card input,.tk-card select,.tk-card textarea{width:100%;padding:11px;border:1px solid #596347;border-radius:9px;color:#f2f0e7;background:#111710}.tk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.tk-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.tk-actions button{padding:11px 15px;border:1px solid #c5a65e77;border-radius:9px;color:#171a11;background:linear-gradient(120deg,#dfcc91,#b99a55);font-weight:900;cursor:pointer}.tk-actions button+button{color:#dfcb91;background:#c5a65e12}.tk-features{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tk-features p{padding:12px;border:1px solid #ffffff16;border-radius:9px;background:#111710}#tk-status{margin:0 0 14px;padding:12px;border:1px solid #ffffff22;border-radius:9px;color:#d8d6c9;font-size:12px}#tk-status[data-state=error]{color:#ffaaa5;border-color:#c9786b}#tk-status[data-state=ok]{color:#d5e0a9;border-color:#9aa86a}@media(max-width:650px){.tk-head{align-items:flex-start;flex-direction:column}.tk-grid,.tk-features{grid-template-columns:1fr}}
+</style>
+<script>
+(()=>{const $=id=>document.getElementById(id),status=$("tk-status"),guild=$("tk-guild");
+async function api(url,options){const r=await fetch(url,{headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",...options});const d=await r.json();if(!r.ok)throw Error(d.error||"Falha na solicitação.");return d}
+function say(t,state){status.textContent=t;status.dataset.state=state||""}
+function cats(){return $("tk-cats").value.split("\n").map((line,n)=>{const p=line.split("|");return{key:"cat_"+(n+1),label:(p[0]||"").trim(),description:p.slice(1).join("|").trim()}}).filter(x=>x.label&&x.description)}
+async function load(){if(!guild.value)return;const d=await api("/api/painel/tickets/config?guildId="+encodeURIComponent(guild.value)),c=d.config;if(!c)return;$("tk-panel").value=c.panel_channel_id||"";$("tk-parent").value=c.parent_category_id||"";$("tk-role").value=c.support_role_id||"";$("tk-title").value=c.panel_title||"";$("tk-desc").value=c.panel_description||"";$("tk-cats").value=(c.categories||[]).map(x=>x.label+" | "+x.description).join("\n")}
+async function init(){try{const d=await api("/api/painel/tickets/servidores");guild.replaceChildren();d.servers.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.name;guild.append(o)});if(!d.servers.length)throw Error("Bot não está conectado a nenhum servidor.");await load();say("Servidor conectado. Preencha os IDs e salve.","ok")}catch(e){say(e.message,"error")}}
+guild.addEventListener("change",()=>load().catch(e=>say(e.message,"error")));
+$("tk-save").addEventListener("click",async()=>{const b=$("tk-save");b.disabled=true;try{const d=await api("/api/painel/tickets/config",{method:"POST",body:JSON.stringify({guildId:guild.value,panelChannelId:$("tk-panel").value.trim(),parentCategoryId:$("tk-parent").value.trim(),supportRoleId:$("tk-role").value.trim(),panelTitle:$("tk-title").value,panelDescription:$("tk-desc").value,categories:cats()})});say(d.message,"ok")}catch(e){say(e.message,"error")}finally{b.disabled=false}});
+$("tk-publish").addEventListener("click",async()=>{const b=$("tk-publish");b.disabled=true;try{const d=await api("/api/painel/tickets/publicar",{method:"POST",body:JSON.stringify({guildId:guild.value})});say(d.message,"ok")}catch(e){say(e.message,"error")}finally{b.disabled=false}});
+init()})();
+</script>
