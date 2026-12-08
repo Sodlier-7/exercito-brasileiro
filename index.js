@@ -2488,6 +2488,17 @@ if (process.env.DISCORD_TOKEN) {
   discordBot.on("warn", (message) => {
     console.warn("Discord warning:", message);
   });
+  discordBot.on("debug", (message) => {
+    if (/WebSocket|heartbeat|identify|READY|ready|session|gateway|reconnect/i.test(message)) {
+      console.log("Discord debug:", message);
+    }
+  });
+  discordBot.on("shardReady", (shardId) => {
+    console.log("Discord shard pronto:", shardId);
+  });
+  discordBot.on("shardReconnecting", (shardId) => {
+    console.warn("Discord tentando reconectar shard:", shardId);
+  });
   discordBot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
     syncRobloxGroupAudit();
@@ -2495,10 +2506,15 @@ if (process.env.DISCORD_TOKEN) {
     syncAllLinkedDiscordNicknames();
     setInterval(syncAllLinkedDiscordNicknames, 5 * 60 * 1000);
   });
-  discordBot.login(process.env.DISCORD_TOKEN).catch((error) => {
-    console.error("Não foi possível conectar o bot. Código:", error.code || "sem código");
-    console.error("Detalhe:", error.message);
-  });
+  setInterval(() => {
+    console.log("Discord status:", discordBot.isReady() ? "READY" : "AGUARDANDO", "| WebSocket:", discordBot.ws.status);
+  }, 20000);
+  discordBot.login(process.env.DISCORD_TOKEN)
+    .then(() => console.log("Discord login: solicitação de conexão concluída."))
+    .catch((error) => {
+      console.error("Não foi possível conectar o bot. Código:", error.code || "sem código");
+      console.error("Detalhe:", error.message);
+    });
 } else {
   console.log("DISCORD_TOKEN não configurado; o site iniciará sem o bot.");
 }
