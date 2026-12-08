@@ -24,6 +24,7 @@ const script = `<script id="channel-navigation-script">
       {name:'Hierarquia',icon:'♧',key:'hierarquia'},
       {name:'Rebaixamento',icon:'↓',key:'rebaixamento'},
       {name:'Exílio',icon:'⛨',key:'exilio'}
+      {name:'Ban',icon:'※',key:'ban'}
     ]}
   ];
 
@@ -33,6 +34,7 @@ const script = `<script id="channel-navigation-script">
     entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Área para consultar e organizar entregas de patente após treinamentos ou revogações.',cards:[['Treino','Confirme a conclusão do treinamento.'],['Revogação','Use o procedimento indicado pela liderança.'],['Conferência','Verifique usuário, patente e motivo.']],note:'Esta página não altera patentes automaticamente.'},
     rebaixamento:{title:'Rebaixamento',icon:'↓',category:'Exército Brasileiro',intro:'Área informativa para consultar procedimentos de rebaixamento de patente.',cards:[['Autorização','Confirme a decisão da liderança.'],['Dados','Tenha usuário, patente e motivo.'],['Registro','Atualize os registros oficiais após a autorização.']],note:'Siga sempre os procedimentos e autorizações oficiais.'},
     exilio:{title:'Exílio',icon:'⛨',category:'Exército Brasileiro',intro:'Consulte orientações gerais sobre exílio e encaminhe dúvidas aos responsáveis.',cards:[['Análise','Reúna os dados relevantes.'],['Autorização','Confirme a decisão da liderança.'],['Procedimento','Siga as regras oficiais da organização.']],note:'Esta página não executa ações no grupo automaticamente.'}
+    ban:{title:'Ban',icon:'※',category:'Exército Brasileiro',intro:'Aqui será um seção de banimentos que ainda está em desenvolvimento, logo logo estará feito.',cards:[['Análise','Bom, é preciso as comprovações suficientes para conseguir fazer o relatório de Ban'],['Autorização','Confirme a decisão da liderança.'],['Procedimento','Siga as regras oficiais da organização.']],note:'Esta página não executa ações no grupo automaticamente.'}
   };
 
   let inicioHTML=null;
