@@ -258,6 +258,7 @@ async function initializeDatabase() {
   `);
   await databasePool.query("CREATE INDEX IF NOT EXISTS idx_roblox_login_logs_confirmed_at ON roblox_login_logs (confirmed_at DESC)");
   await databasePool.query("CREATE TABLE IF NOT EXISTS discord_ticket_configs (guild_id VARCHAR(32) PRIMARY KEY, panel_channel_id VARCHAR(32) NOT NULL, parent_category_id VARCHAR(32) NOT NULL, support_role_id VARCHAR(32) NOT NULL DEFAULT '', panel_title VARCHAR(256) NOT NULL DEFAULT 'Central de Atendimento', panel_description TEXT NOT NULL DEFAULT '', categories JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await databasePool.query("ALTER TABLE discord_ticket_configs ADD COLUMN IF NOT EXISTS panels JSONB NOT NULL DEFAULT '[]'::jsonb");
   await databasePool.query("CREATE TABLE IF NOT EXISTS discord_tickets (channel_id VARCHAR(32) PRIMARY KEY, guild_id VARCHAR(32) NOT NULL, opener_id VARCHAR(32) NOT NULL, category_key VARCHAR(40) NOT NULL, category_label VARCHAR(100) NOT NULL, claimed_by VARCHAR(32) NOT NULL DEFAULT '', status VARCHAR(20) NOT NULL DEFAULT 'open', ticket_title VARCHAR(100) NOT NULL DEFAULT '', ticket_details TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), closed_at TIMESTAMPTZ)");
   await databasePool.query("CREATE INDEX IF NOT EXISTS idx_discord_tickets_opener ON discord_tickets (guild_id, opener_id, status)");
 
@@ -3253,14 +3254,30 @@ async function getTicketConfig(guildId) {
   return r.rows[0] || null;
 }
 function cleanTicketCategories(input) {
-  return (Array.isArray(input) ? input : []).slice(0,20).map((x,i)=>({key:String(x.key||("cat_"+(i+1))).toLowerCase().replace(/[^a-z0-9_-]/g,"_").slice(0,40),label:String(x.label||"").trim().slice(0,100),description:String(x.description||"").trim().slice(0,100)})).filter(x=>x.label&&x.description);
+  return (Array.isArray(input) ? input : []).slice(0,20).map((x,i)=>({key:String(x.key||("cat_"+(i+1))).toLowerCase().replace(/[^a-z0-9_-]/g,"_").slice(0,40),label:String(x.label||"").trim().slice(0,100),description:String(x.description||"").trim().slice(0,100),emoji:String(x.emoji||"").trim().slice(0,32)})).filter(x=>x.label&&x.description);
+}
+const ticketPanelDefaults=[
+{key:"militar",label:"Atendimento Militar",title:"Atendimento Militar",description:"Dúvidas sobre patentes, treinamentos, recrutamento e rotina militar.",categories:[{key:"patentes",label:"Patentes e promoções",description:"Dúvidas sobre promoção, rebaixamento ou patente não atualizada.",emoji:"🎖️"},{key:"treinamento",label:"Treinamentos",description:"Dúvidas sobre treinamentos, cursos e capacitações.",emoji:"📋"},{key:"recrutamento",label:"Recrutamento",description:"Ajuda com alistamento, recrutamento e entrada no grupo.",emoji:"🪖"},{key:"divisao",label:"Divisões",description:"Solicitações e dúvidas sobre divisões e transferências.",emoji:"🏅"}]},
+{key:"ouvidoria",label:"Ouvidoria",title:"Ouvidoria e denúncias",description:"Use este espaço para relatar situações à administração com discrição.",categories:[{key:"denuncia",label:"Denúncia",description:"Relatar uma situação envolvendo um membro ou militar.",emoji:"📢"},{key:"abuso",label:"Abuso de autoridade",description:"Relatar possível abuso de autoridade ou conduta inadequada.",emoji:"⚖️"},{key:"recurso",label:"Recurso de punição",description:"Solicitar revisão de uma punição ou decisão administrativa.",emoji:"📝"},{key:"reclamacao",label:"Reclamação",description:"Registrar uma reclamação ou pedir análise da administração.",emoji:"📨"}]},
+{key:"suporte",label:"Suporte Geral",title:"Suporte e solicitações",description:"Peça ajuda com o site, Discord, Roblox ou outros assuntos.",categories:[{key:"tecnico",label:"Problema técnico",description:"Relatar erro no site, Discord, Roblox ou sincronização.",emoji:"🛠️"},{key:"acesso",label:"Acesso e conta",description:"Ajuda com acesso, autenticação ou integração de contas.",emoji:"🔐"},{key:"sugestao",label:"Sugestão",description:"Enviar uma ideia para melhorar a comunidade.",emoji:"💡"},{key:"outros",label:"Outros assuntos",description:"Para assuntos que não se encaixam nas opções anteriores.",emoji:"💬"}]}
+];
+function cleanTicketPanels(input) {
+ const source=Array.isArray(input)?input:[];
+ return ticketPanelDefaults.map(base=>{const item=source.find(x=>x&&x.key===base.key)||{};return {key:base.key,label:base.label,title:String(item.title||base.title).trim().slice(0,256),description:String(item.description||base.description).trim().slice(0,3000),panelChannelId:String(item.panelChannelId||"").trim(),parentCategoryId:String(item.parentCategoryId||"").trim(),categories:cleanTicketCategories(item.categories&&item.categories.length?item.categories:base.categories)};});
+}
+async function getTicketPanelConfig(guildId,panelKey) {
+ const base=await getTicketConfig(guildId);if(!base)return null;
+ const panel=cleanTicketPanels(base.panels).find(x=>x.key===panelKey);if(!panel)return null;
+ return {...base,panel_key:panel.key,panel_label:panel.label,panel_title:panel.title,panel_description:panel.description,panel_channel_id:panel.panelChannelId||base.panel_channel_id,parent_category_id:panel.parentCategoryId||base.parent_category_id,categories:panel.categories};
 }
 async function handleTicketInteraction(i) {
   if(!i.guildId||!i.guild)return;
-  if(i.isStringSelectMenu()&&i.customId==="eb_ticket_select"){
+  if(i.isStringSelectMenu()&&(i.customId==="eb_ticket_select"||i.customId.startsWith("eb_ticket_select:"))){
     await i.deferReply({ephemeral:true});
     try{
-      const cfg=await getTicketConfig(i.guildId);if(!cfg)throw Error("Sistema de tickets não configurado.");
+      const baseCfg=await getTicketConfig(i.guildId);if(!baseCfg)throw Error("Sistema de tickets não configurado.");
+      const panelKey=i.customId.includes(":")?i.customId.split(":")[1]:"militar";
+      const cfg=await getTicketPanelConfig(i.guildId,panelKey)||baseCfg;
       const cat=cleanTicketCategories(cfg.categories).find(x=>x.key===i.values[0]);if(!cat)throw Error("Categoria inválida.");
       const existing=await databasePool.query("SELECT channel_id FROM discord_tickets WHERE guild_id=$1 AND opener_id=$2 AND status='open' LIMIT 1",[i.guildId,i.user.id]);
       if(existing.rowCount){const old=await i.guild.channels.fetch(existing.rows[0].channel_id).catch(()=>null);if(old)throw Error("Você já tem um ticket aberto: "+old.toString());}
@@ -3338,34 +3355,44 @@ app.get("/api/painel/tickets/servidores",requireAuth,requireRoleManagerOwner,(_r
   res.set("Cache-Control","no-store");res.json({servers:discordBot.guilds.cache.map(g=>({id:g.id,name:g.name}))});
 });
 app.get("/api/painel/tickets/config",requireAuth,requireRoleManagerOwner,async(req,res)=>{
-  try{const c=await getTicketConfig(req.query.guildId);res.set("Cache-Control","no-store");res.json({config:c||null});}catch(e){res.status(400).json({error:e.message});}
+  try{const c=await getTicketConfig(req.query.guildId);res.set("Cache-Control","no-store");res.json({config:c?{...c,panels:cleanTicketPanels(c.panels)}:null});}catch(e){res.status(400).json({error:e.message});}
 });
 app.post("/api/painel/tickets/config",requireAuth,requireRoleManagerOwner,rateLimit("ticket-config-save",20,60000),async(req,res)=>{
-  try{
-    if(!discordBot||!discordBot.isReady())throw Error("Bot Discord offline.");await requireDatabase();
-    const id=String(req.body?.guildId||"");if(!/^\d{17,20}$/.test(id))throw Error("ID de servidor inválido.");
-    const guild=await discordBot.guilds.fetch(id),panelId=String(req.body?.panelChannelId||""),parentId=String(req.body?.parentCategoryId||""),roleId=String(req.body?.supportRoleId||"");
-    if(!/^\d{17,20}$/.test(panelId)||!/^\d{17,20}$/.test(parentId))throw Error("Informe IDs válidos para o canal do painel e a categoria.");
-    const panel=await guild.channels.fetch(panelId),parent=await guild.channels.fetch(parentId);
-    if(!panel||panel.type!==ChannelType.GuildText)throw Error("Canal do painel inválido.");
-    if(!parent||parent.type!==ChannelType.GuildCategory)throw Error("Categoria de tickets inválida.");
-    if(roleId&&!await guild.roles.fetch(roleId).catch(()=>null))throw Error("Cargo de atendimento não encontrado.");
-    const cats=cleanTicketCategories(req.body?.categories);if(!cats.length)throw Error("Cadastre pelo menos uma categoria.");
-    if(new Set(cats.map(x=>x.key)).size!==cats.length)throw Error("Categorias repetidas.");
-    const title=String(req.body?.panelTitle||"Central de Atendimento").trim().slice(0,256),desc=String(req.body?.panelDescription||"Selecione uma categoria.").trim().slice(0,3000);
-    await databasePool.query("INSERT INTO discord_ticket_configs (guild_id,panel_channel_id,parent_category_id,support_role_id,panel_title,panel_description,categories,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,NOW()) ON CONFLICT (guild_id) DO UPDATE SET panel_channel_id=EXCLUDED.panel_channel_id,parent_category_id=EXCLUDED.parent_category_id,support_role_id=EXCLUDED.support_role_id,panel_title=EXCLUDED.panel_title,panel_description=EXCLUDED.panel_description,categories=EXCLUDED.categories,updated_at=NOW()",[id,panelId,parentId,roleId,title,desc,JSON.stringify(cats)]);
-    res.json({success:true,message:"Configuração salva com sucesso."});
-  }catch(e){res.status(400).json({error:e.message||"Falha ao salvar."});}
+ try{
+  if(!discordBot||!discordBot.isReady())throw Error("Bot Discord offline.");await requireDatabase();
+  const id=String(req.body?.guildId||"");if(!/^\d{17,20}$/.test(id))throw Error("ID de servidor inválido.");
+  const guild=await discordBot.guilds.fetch(id),roleId=String(req.body?.supportRoleId||"");
+  if(roleId&&!await guild.roles.fetch(roleId).catch(()=>null))throw Error("Cargo de atendimento não encontrado.");
+  const panels=cleanTicketPanels(req.body?.panels);
+  for(const panel of panels){
+   if(!/^\d{17,20}$/.test(panel.panelChannelId)||!/^\d{17,20}$/.test(panel.parentCategoryId))throw Error("Preencha o canal de publicação e a categoria de tickets de "+panel.label+".");
+   const channel=await guild.channels.fetch(panel.panelChannelId),parent=await guild.channels.fetch(panel.parentCategoryId);
+   if(!channel||channel.type!==ChannelType.GuildText)throw Error("Canal de publicação inválido em "+panel.label+".");
+   if(!parent||parent.type!==ChannelType.GuildCategory)throw Error("Categoria de tickets inválida em "+panel.label+".");
+   if(!panel.title||!panel.description||!panel.categories.length)throw Error("Preencha o embed e ao menos uma opção em "+panel.label+".");
+   if(new Set(panel.categories.map(x=>x.key)).size!==panel.categories.length)throw Error("Há opções repetidas em "+panel.label+".");
+  }
+  const first=panels[0];
+  await databasePool.query("INSERT INTO discord_ticket_configs (guild_id,panel_channel_id,parent_category_id,support_role_id,panel_title,panel_description,categories,panels,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,NOW()) ON CONFLICT (guild_id) DO UPDATE SET panel_channel_id=EXCLUDED.panel_channel_id,parent_category_id=EXCLUDED.parent_category_id,support_role_id=EXCLUDED.support_role_id,panel_title=EXCLUDED.panel_title,panel_description=EXCLUDED.panel_description,categories=EXCLUDED.categories,panels=EXCLUDED.panels,updated_at=NOW()",[id,first.panelChannelId,first.parentCategoryId,roleId,first.title,first.description,JSON.stringify(first.categories),JSON.stringify(panels)]);
+  res.json({success:true,message:"Os três painéis e suas categorias foram salvos."});
+ }catch(e){res.status(400).json({error:e.message||"Falha ao salvar."});}
 });
-app.post("/api/painel/tickets/publicar",requireAuth,requireRoleManagerOwner,rateLimit("ticket-panel-publish",10,60000),async(req,res)=>{
-  try{
-    const c=await getTicketConfig(String(req.body?.guildId||""));if(!c)throw Error("Salve a configuração primeiro.");
-    const guild=await discordBot.guilds.fetch(c.guild_id),channel=await guild.channels.fetch(c.panel_channel_id);
-    if(!channel||channel.type!==ChannelType.GuildText)throw Error("Canal de publicação indisponível.");
-    const cats=cleanTicketCategories(c.categories),embed=new EmbedBuilder().setColor(0xc5a65e).setTitle(c.panel_title).setDescription(c.panel_description).setFooter({text:"Exército Brasileiro · Central de Atendimento"}).setTimestamp();
-    const menu=new StringSelectMenuBuilder().setCustomId("eb_ticket_select").setPlaceholder("Selecione a categoria do atendimento").addOptions(cats.map(x=>({label:x.label,description:x.description,value:x.key})));
-    await channel.send({embeds:[embed],components:[new ActionRowBuilder().addComponents(menu)]});res.json({success:true,message:"Painel publicado em #"+channel.name+"."});
-  }catch(e){res.status(400).json({error:e.message||"Falha ao publicar."});}
+app.post("/api/painel/tickets/publicar",requireAuth,requireRoleManagerOwner,rateLimit("ticket-panel-publish",20,60000),async(req,res)=>{
+ try{
+  const guildId=String(req.body?.guildId||""),panelKey=String(req.body?.panelKey||"");
+  const keys=panelKey?[panelKey]:ticketPanelDefaults.map(x=>x.key),published=[];
+  for(const key of keys){
+   const c=await getTicketPanelConfig(guildId,key);if(!c)throw Error("Salve a configuração dos tickets primeiro.");
+   if(!c.panel_channel_id||!c.parent_category_id)throw Error("Configure o canal e a categoria de "+c.panel_label+".");
+   const guild=await discordBot.guilds.fetch(c.guild_id),channel=await guild.channels.fetch(c.panel_channel_id);
+   if(!channel||channel.type!==ChannelType.GuildText)throw Error("Canal de publicação indisponível em "+c.panel_label+".");
+   const cats=cleanTicketCategories(c.categories);if(!cats.length)throw Error("Adicione opções em "+c.panel_label+".");
+   const embed=new EmbedBuilder().setColor(0xc5a65e).setTitle(c.panel_title).setDescription(c.panel_description).setFooter({text:"Exército Brasileiro · "+c.panel_label}).setTimestamp();
+   const menu=new StringSelectMenuBuilder().setCustomId("eb_ticket_select:"+key).setPlaceholder("Escolha o assunto do atendimento").addOptions(cats.map(x=>({label:x.label,description:x.description,value:x.key,...(x.emoji?{emoji:{name:x.emoji}}:{})})));
+   await channel.send({embeds:[embed],components:[new ActionRowBuilder().addComponents(menu)]});published.push("#"+channel.name+" ("+c.panel_label+")");
+  }
+  res.json({success:true,message:"Painel(is) publicado(s): "+published.join(", ")+"."});
+ }catch(e){res.status(400).json({error:e.message||"Falha ao publicar."});}
 });
 app.get("/painel/ticket",requireAuth,requireRoleManagerOwner,(_req,res)=>{
   const content=fs.readFileSync(require("path").join(__dirname,"ticket.html"),"utf8");renderDashboard(res,content,"Tickets");
