@@ -1037,14 +1037,14 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         timer=setTimeout(async()=>{
           try{
             const response=await fetch('/api/roblox/membros/buscar?q='+encodeURIComponent(value),{headers:{Accept:'application/json'}});
-            const data=await response.json();
+            const data=await response.json().catch(()=>({}));
             if(current!==requestNumber)return;
+            if(!response.ok)throw new Error(data.error||'Falha na pesquisa de membros.');
             list.replaceChildren();
-            if(!response.ok)throw new Error(data.error||'Falha na pesquisa.');
             if(!Array.isArray(data.members)||!data.members.length){
               const empty=document.createElement('div');
               empty.className='deliver-result-item';
-              empty.textContent='Nenhum membro encontrado no grupo.';
+              empty.textContent='Nenhum membro encontrado. Confira a escrita do nick.';
               list.append(empty);
               return;
             }
@@ -1054,14 +1054,12 @@ const channelNavigationScript = `<script id="channel-navigation-script">
               option.className='deliver-result-item';
               option.style.cssText='display:block;box-sizing:border-box;text-align:left;width:100%;min-height:44px;padding:12px 14px;border:1px solid #ffffff20;border-radius:9px;background:#101a14;color:#f2f7f4;cursor:pointer;touch-action:manipulation;pointer-events:auto';
               option.textContent=member.username+(member.displayName&&member.displayName!==member.username?' · '+member.displayName:'')+(member.roleName?' · '+member.roleName:'');
-              const selectMember=()=>{
+              option.addEventListener('click',()=>{
                 input.value=member.username;
                 input.dataset.robloxUserId=String(member.userId);
                 input.dispatchEvent(new Event('change',{bubbles:true}));
                 list.replaceChildren();
-              };
-              option.addEventListener('pointerdown',event=>{event.preventDefault();selectMember()});
-              option.addEventListener('click',selectMember);
+              });
               list.append(option);
             });
           }catch(error){
@@ -1072,13 +1070,27 @@ const channelNavigationScript = `<script id="channel-navigation-script">
             message.textContent=error.message;
             list.append(message);
           }
-        },280);
+        },220);
       });
       input.addEventListener('change',()=>{
         if(!input.dataset.robloxUserId)list.replaceChildren();
       });
       input.addEventListener('keydown',event=>{
-        if(event.key==='Escape')list.replaceChildren();
+        if(event.key==='Escape'){
+          list.replaceChildren();
+          return;
+        }
+        if(event.key==='Enter'){
+          event.preventDefault();
+          const firstOption=list.querySelector('button');
+          if(firstOption)firstOption.click();
+        }else if(event.key==='ArrowDown'){
+          const firstOption=list.querySelector('button');
+          if(firstOption){
+            event.preventDefault();
+            firstOption.focus();
+          }
+        }
       });
       return list;
     }
@@ -1479,7 +1491,6 @@ const channelNavigationScript = `<script id="channel-navigation-script">
               memberInfo.append(info);
               if(roleSelect)populateLowerRanks(member.roleRank);
             };
-            option.addEventListener('pointerdown',event=>{event.preventDefault();selectMember()});
             option.addEventListener('click',selectMember);
             suggestions.append(option);
           });
@@ -1491,7 +1502,22 @@ const channelNavigationScript = `<script id="channel-navigation-script">
           failed.textContent=error.message;
           suggestions.append(failed);
         }
-      },280);
+      },220);
+    });
+    usernameInput.addEventListener('keydown',event=>{
+      if(event.key==='Escape'){
+        suggestions.replaceChildren();
+      }else if(event.key==='Enter'){
+        event.preventDefault();
+        const firstSuggestion=suggestions.querySelector('button');
+        if(firstSuggestion)firstSuggestion.click();
+      }else if(event.key==='ArrowDown'){
+        const firstSuggestion=suggestions.querySelector('button');
+        if(firstSuggestion){
+          event.preventDefault();
+          firstSuggestion.focus();
+        }
+      }
     });
     let roleSelect=null;
     let availableRoles=[];
@@ -1856,18 +1882,48 @@ app.get("/api/roblox/membros/buscar", requireAuth, requireActionRank(9, "pesquis
     if (!process.env.ROBLOX_BOT_COOKIE) return res.status(503).json({ error: "Pesquisa de membros indisponível: conta de integração não configurada." });
     const endpoint = new URL("https://groups.roblox.com/v2/groups/" + ROBLOX_GROUP_ID + "/users/search");
     endpoint.searchParams.set("query", query);
-    endpoint.searchParams.set("limit", "8");
+    endpoint.searchParams.set("limit", "25");
     endpoint.searchParams.set("includeRoles", "true");
-    const result = await robloxBotRequest("GET", endpoint.toString());
-    const members = (Array.isArray(result.data) ? result.data : []).map((item) => {
+    let result = null;
+    try {
+      result = await robloxBotRequest("GET", endpoint.toString());
+    } catch (searchError) {
+      console.warn("Pesquisa de membros Roblox indisponível; tentando localizar o nick exato:", searchError.message);
+    }
+    const members = (Array.isArray(result && result.data) ? result.data : []).map((item) => {
       const user = item.user || item;
       const role = item.role || (Array.isArray(item.roles) ? item.roles[0] : null) || {};
-      const userId = String(user.userId || user.id || item.userId || "");
-      const username = String(user.username || user.name || item.username || "");
-      const displayName = String(user.displayName || username);
+      const userId = String(user.userId || user.id || item.userId || item.id || "");
+      const username = String(user.username || user.name || item.username || item.name || "");
+      const displayName = String(user.displayName || item.displayName || username);
       return { userId, username, displayName, roleName: String(role.name || ""), roleRank: Number(role.rank) || 0 };
-    }).filter((member) => /^\d+$/.test(member.userId) && /^[A-Za-z0-9_]{3,20}$/.test(member.username));
-    return res.json({ members });
+    }).filter((member) => /^\\d+$/.test(member.userId) && /^[A-Za-z0-9_]{3,20}$/.test(member.username));
+    if (members.length) return res.json({ members });
+    if (/^[A-Za-z0-9_]{3,20}$/.test(query)) {
+      const lookup = await fetch("https://users.roblox.com/v1/usernames/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usernames: [query], excludeBannedUsers: true }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (lookup.ok) {
+        const lookupData = await lookup.json();
+        const user = Array.isArray(lookupData.data) ? lookupData.data[0] : null;
+        if (user && user.id && user.name) {
+          const membership = await getGroupMembership(user.id, user.name);
+          if (membership.isGroupMember) {
+            return res.json({ members: [{
+              userId: String(user.id),
+              username: String(user.name),
+              displayName: String(user.displayName || user.name),
+              roleName: String(membership.roleName || ""),
+              roleRank: Number(membership.roleRank) || 0
+            }] });
+          }
+        }
+      }
+    }
+    return res.json({ members: [] });
   } catch (error) {
     return res.status(502).json({ error: error.message || "Não foi possível pesquisar os membros do grupo." });
   }
