@@ -402,8 +402,8 @@ async function syncDiscordRolesForMember(guild, discordUserId, membership) {
   const desiredNames = new Set(getDiscordRolesForRobloxMembership(membership).map(normalize));
   const addRoles = managedRoles.filter(role => desiredNames.has(normalize(role.name)) && !member.roles.cache.has(role.id));
   const removeRoles = managedRoles.filter(role => !desiredNames.has(normalize(role.name)) && member.roles.cache.has(role.id));
-  if (removeRoles.size) await member.roles.remove(removeRoles, "Sincronização automática da patente Roblox");
-  if (addRoles.size) await member.roles.add(addRoles, "Sincronização automática da patente Roblox");
+  if (removeRoles.size) await member.roles.remove(removeRoles.map(role => role.id), "Sincronização automática da patente Roblox");
+  if (addRoles.size) await member.roles.add(addRoles.map(role => role.id), "Sincronização automática da patente Roblox");
   const missing = getDiscordRolesForRobloxMembership(membership).filter(name => !guild.roles.cache.some(role => normalize(role.name) === normalize(name)));
   if (missing.length) console.warn("Cargos ausentes no servidor " + guild.id + ": " + missing.join(", "));
   return { added: addRoles.size, removed: removeRoles.size };
@@ -2186,7 +2186,7 @@ app.post("/api/discord/sincronizar", requireAuth, async (req, res) => {
     if (result.skipped) return res.status(503).json({ error: "O bot ainda não está pronto para sincronizar." });
     if (!result.nickname) return res.status(502).json({ error: "Não foi possível obter sua patente Roblox." });
     res.set("Cache-Control", "no-store");
-    res.json({ success: true, nickname: result.nickname, updated: result.updated });
+    res.json({ success: true, nickname: result.nickname, updated: result.updated, rolesAdded: result.rolesAdded, rolesRemoved: result.rolesRemoved, roleRank: result.roleRank, isGroupMember: result.isGroupMember });
   } catch (error) {
     console.error("Falha na sincronização manual da patente Discord:", error.message);
     res.status(502).json({ error: error.message || "Não foi possível sincronizar sua patente." });
