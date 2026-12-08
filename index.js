@@ -406,53 +406,90 @@ async function syncDiscordRolesForMember(guild, discordUserId, membership) {
   let added = 0;
   let removed = 0;
   let missing = [];
+  let lastError = null;
 
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    await guild.roles.fetch();
-    let member = await guild.members.fetch({ user: String(discordUserId), force: true });
+  await guild.roles.fetch();
+  let member = await guild.members.fetch({ user: String(discordUserId), force: true });
 
-    const removableRoles = member.roles.cache.filter(role =>
-      managedRoleIds.has(role.id) &&
-      !role.managed &&
-      !desiredRoleIds.has(role.id) &&
-      role.position < botMember.roles.highest.position
-    );
-
-    if (removableRoles.size) {
-      await member.roles.remove(
-        removableRoles.map(role => role.id),
-        "Remoção de cargos que não correspondem à patente atual do Roblox"
-      );
-      removed += removableRoles.size;
-    }
-
-    member = await guild.members.fetch({ user: String(discordUserId), force: true });
-    const addRoles = [...desiredRoleIds].filter(id => {
-      const role = guild.roles.cache.get(id);
-      return role &&
-        !role.managed &&
-        role.position < botMember.roles.highest.position &&
-        !member.roles.cache.has(id);
-    });
-
-    missing = [...desiredRoleIds].filter(id => !guild.roles.cache.has(id));
-    if (addRoles.length) {
-      await member.roles.add(addRoles, "Cargos definidos pela patente atual no grupo Roblox");
-      added += addRoles.length;
-    }
-  }
-
-  if (missing.length) console.warn("IDs de cargos ausentes no servidor " + guild.id + ": " + missing.join(", "));
-  const finalMember = await guild.members.fetch({ user: String(discordUserId), force: true });
-  const remainingExtras = finalMember.roles.cache.filter(role =>
-    role.id !== guild.id &&
-    !desiredRoleIds.has(role.id)
+  const oldManagedRoles = member.roles.cache.filter(role =>
+    managedRoleIds.has(role.id) &&
+    !role.managed &&
+    role.position < botMember.roles.highest.position
   );
-  if (remainingExtras.size) {
-    console.warn("Ainda existem cargos extras que o bot não consegue remover no servidor " + guild.id + ": " +
-      remainingExtras.map(role => role.id).join(", "));
+
+  if (oldManagedRoles.size) {
+    await member.roles.remove(
+      oldManagedRoles.map(role => role.id),
+      "Limpeza dos cargos gerenciados antes de aplicar a patente atual do Roblox"
+    );
+    removed += oldManagedRoles.size;
   }
-  return { added, removed, missing, remainingExtras: remainingExtras.size };
+
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      await guild.roles.fetch();
+      member = await guild.members.fetch({ user: String(discordUserId), force: true });
+
+      const addRoles = [...desiredRoleIds].filter(id => {
+        const role = guild.roles.cache.get(id);
+        return role &&
+          !role.managed &&
+          role.position < botMember.roles.highest.position &&
+          !member.roles.cache.has(id);
+      });
+
+      missing = [...desiredRoleIds].filter(id => {
+        const role = guild.roles.cache.get(id);
+        return !role || role.managed || role.position >= botMember.roles.highest.position;
+      });
+
+      if (addRoles.length) {
+        await member.roles.add(addRoles, "Cargos definidos pela patente atual no grupo Roblox");
+      }
+
+      member = await guild.members.fetch({ user: String(discordUserId), force: true });
+      const stillMissing = [...desiredRoleIds].filter(id => !member.roles.cache.has(id));
+      missing = [...new Set([...missing, ...stillMissing])];
+
+      if (stillMissing.length === 0) {
+        added = [...desiredRoleIds].filter(id => member.roles.cache.has(id)).length;
+        break;
+      }
+
+      lastError = new Error("Ainda faltam cargos após a tentativa " + attempt + ": " + stillMissing.join(", "));
+    } catch (error) {
+      lastError = error;
+      console.warn("Tentativa " + attempt + "/4 de sincronização de cargos Discord falhou para " + discordUserId + ": " + error.message);
+    }
+
+    if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 900));
+  }
+
+  member = await guild.members.fetch({ user: String(discordUserId), force: true });
+  missing = [...desiredRoleIds].filter(id => !member.roles.cache.has(id));
+
+  if (missing.length) {
+    console.warn("Não foi possível aplicar todos os cargos Discord após 4 tentativas para " + discordUserId +
+      ". Cargos pendentes: " + missing.join(", ") +
+      (lastError ? ". Último erro: " + lastError.message : ""));
+  }
+
+  const remainingManagedExtras = member.roles.cache.filter(role =>
+    managedRoleIds.has(role.id) && !desiredRoleIds.has(role.id)
+  );
+  if (remainingManagedExtras.size) {
+    console.warn("Ainda existem cargos gerenciados antigos no membro " + discordUserId + ": " +
+      remainingManagedExtras.map(role => role.id).join(", "));
+  }
+
+  return {
+    added,
+    removed,
+    missing,
+    remainingExtras: remainingManagedExtras.size,
+    attempts: 4,
+    success: missing.length === 0 && remainingManagedExtras.size === 0
+  };
 }
 async function syncDiscordNicknameForLink(robloxUserId, discordUserId) {
   if (!discordBot || !discordBot.isReady()) return { updated: 0, skipped: true };
