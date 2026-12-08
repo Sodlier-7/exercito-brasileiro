@@ -89,6 +89,7 @@ async function initializeDatabase() {
     )
   `);
   await databasePool.query("CREATE INDEX IF NOT EXISTS idx_roblox_site_actions_match ON roblox_site_actions (target_user_id, action_type, created_at DESC) WHERE matched_at IS NULL");
+  await databasePool.query("CREATE TABLE IF NOT EXISTS discord_rank_role_mappings (guild_id VARCHAR(32) NOT NULL, roblox_role_id VARCHAR(32) NOT NULL, roblox_role_name VARCHAR(100) NOT NULL DEFAULT '', discord_role_ids JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (guild_id, roblox_role_id))");
   await databasePool.query(`
     INSERT INTO roblox_audit_sync_state (id, initialized)
     VALUES (1, FALSE)
@@ -469,27 +470,31 @@ const DISCORD_MANAGED_ROLE_IDS = new Set([
   ...Object.values(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).flat(),
   SPECIAL_COMMAND_ROLE_ID
 ]);
-function getDiscordRolesForRobloxMembership(membership, guild) {
-  if (!membership.isGroupMember) return [];
+async function getDiscordRolesForRobloxMembership(membership, guild) {
+  if (!membership.isGroupMember) return { desired: [], managed: new Set(DISCORD_MANAGED_ROLE_IDS) };
   const currentRoleName = String(membership.roleName || "").trim();
   const normalizedRoleName = currentRoleName.toLocaleLowerCase("pt-BR");
   const roleEntry = Object.entries(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).find(([name]) =>
     name.toLocaleLowerCase("pt-BR") === normalizedRoleName
   );
-  const desiredRoleIds = roleEntry ? [...roleEntry[1]] : ["1574933528041357342"];
-  if (guild && currentRoleName) {
-    const matchingDiscordRole = guild.roles.cache.find(role =>
-      !role.managed && role.name.trim().toLocaleLowerCase("pt-BR") === normalizedRoleName
-    );
-    if (matchingDiscordRole) desiredRoleIds.push(matchingDiscordRole.id);
+  let desiredRoleIds = roleEntry ? [...roleEntry[1]] : ["1574933528041357342"];
+  const managedRoleIds = new Set(DISCORD_MANAGED_ROLE_IDS);
+  if (databasePool && guild) {
+    await requireDatabase();
+    const mappings = await databasePool.query("SELECT roblox_role_id, discord_role_ids FROM discord_rank_role_mappings WHERE guild_id = $1", [String(guild.id)]);
+    for (const row of mappings.rows) {
+      const ids = Array.isArray(row.discord_role_ids) ? row.discord_role_ids.map(String) : [];
+      ids.forEach(id => managedRoleIds.add(id));
+      if (String(row.roblox_role_id) === String(membership.roleId)) desiredRoleIds = ids;
+    }
   }
-  if ([253, 254, 255].includes(Number(membership.roleRank))) {
-    desiredRoleIds.push(SPECIAL_COMMAND_ROLE_ID);
-  }
-  return [...new Set(desiredRoleIds)];
+  if ([253, 254, 255].includes(Number(membership.roleRank))) desiredRoleIds.push(SPECIAL_COMMAND_ROLE_ID);
+  return { desired: [...new Set(desiredRoleIds)], managed: managedRoleIds };
 }
 async function syncDiscordRolesForMember(guild, discordUserId, membership) {
-  const desiredRoleIds = new Set(getDiscordRolesForRobloxMembership(membership, guild));
+  const roleConfiguration = await getDiscordRolesForRobloxMembership(membership, guild);
+  const desiredRoleIds = new Set(roleConfiguration.desired);
+  const managedRoleIds = roleConfiguration.managed;
   const botMember = guild.members.me || await guild.members.fetchMe();
   let added = 0;
   let removed = 0;
@@ -500,7 +505,7 @@ async function syncDiscordRolesForMember(guild, discordUserId, membership) {
     let member = await guild.members.fetch({ user: String(discordUserId), force: true });
 
     const removableRoles = member.roles.cache.filter(role =>
-      DISCORD_MANAGED_ROLE_IDS.has(role.id) &&
+      managedRoleIds.has(role.id) &&
       !role.managed &&
       !desiredRoleIds.has(role.id) &&
       role.position < botMember.roles.highest.position
@@ -2225,6 +2230,59 @@ function getHttpsUrl(value, label) {
   if (parsed.protocol !== "https:") throw new Error("A URL de " + label + " precisa usar HTTPS.");
   return parsed.href;
 }
+
+app.get("/api/painel/sincronizacao", requireAuth, requireRoleManagerOwner, async (req, res) => {
+  try {
+    await requireDatabase();
+    const guildId = String(req.query.guildId || "");
+    const { guild, botMember } = await getManageableDiscordGuild(guildId);
+    const robloxRoles = await getGroupRoles();
+    const mappingsResult = await databasePool.query("SELECT roblox_role_id, discord_role_ids FROM discord_rank_role_mappings WHERE guild_id = $1", [guildId]);
+    const mappings = Object.fromEntries(mappingsResult.rows.map(row => [String(row.roblox_role_id), Array.isArray(row.discord_role_ids) ? row.discord_role_ids.map(String) : []]));
+    const discordRoles = guild.roles.cache.filter(role => isRoleBelowBot(role, botMember)).sort((a, b) => b.position - a.position).map(role => ({ id: role.id, name: role.name, color: role.hexColor }));
+    res.set("Cache-Control", "no-store");
+    res.json({ robloxRoles, discordRoles, mappings, guild: { id: guild.id, name: guild.name } });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível carregar a configuração de sincronização." });
+  }
+});
+
+app.put("/api/painel/sincronizacao", requireAuth, requireRoleManagerOwner, rateLimit("rank-role-mapping-save", 20, 60000), async (req, res) => {
+  try {
+    await requireDatabase();
+    const guildId = String(req.body?.guildId || "");
+    const { guild, botMember } = await getManageableDiscordGuild(guildId);
+    const robloxRoles = await getGroupRoles();
+    const validRobloxIds = new Set(robloxRoles.map(role => String(role.id)));
+    const mappings = req.body?.mappings;
+    if (!mappings || typeof mappings !== "object" || Array.isArray(mappings)) return res.status(400).json({ error: "Envie as associações das funções Roblox." });
+    const discordRoleIds = new Set(guild.roles.cache.filter(role => isRoleBelowBot(role, botMember)).map(role => role.id));
+    for (const [robloxRoleId, selected] of Object.entries(mappings)) {
+      if (!validRobloxIds.has(String(robloxRoleId))) return res.status(400).json({ error: "Foi enviada uma função Roblox inválida." });
+      if (!Array.isArray(selected) || selected.length > 50) return res.status(400).json({ error: "A lista de cargos Discord é inválida." });
+      if ([...new Set(selected.map(String))].some(id => !discordRoleIds.has(id))) return res.status(400).json({ error: "Só é possível associar cargos Discord abaixo do cargo mais alto do bot." });
+    }
+    await databasePool.query("BEGIN");
+    try {
+      for (const role of robloxRoles) {
+        const ids = Array.isArray(mappings[String(role.id)]) ? [...new Set(mappings[String(role.id)].map(String))] : [];
+        if (ids.length) {
+          await databasePool.query("INSERT INTO discord_rank_role_mappings (guild_id, roblox_role_id, roblox_role_name, discord_role_ids, updated_at) VALUES ($1, $2, $3, $4::jsonb, NOW()) ON CONFLICT (guild_id, roblox_role_id) DO UPDATE SET roblox_role_name = EXCLUDED.roblox_role_name, discord_role_ids = EXCLUDED.discord_role_ids, updated_at = NOW()", [guild.id, String(role.id), role.name, JSON.stringify(ids)]);
+        } else {
+          await databasePool.query("DELETE FROM discord_rank_role_mappings WHERE guild_id = $1 AND roblox_role_id = $2", [guild.id, String(role.id)]);
+        }
+      }
+      await databasePool.query("COMMIT");
+    } catch (error) {
+      await databasePool.query("ROLLBACK");
+      throw error;
+    }
+    res.json({ success: true, message: "Associações salvas." });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível salvar as associações." });
+  }
+});
+
 app.get("/api/painel/cargos/servidores", requireAuth, requireRoleManagerOwner, async (_req, res) => {
   try {
     if (!discordBot || !discordBot.isReady()) return res.status(503).json({ error: "O bot Discord está offline." });
