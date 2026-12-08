@@ -1775,6 +1775,20 @@ app.get("/auth/roblox/callback", async (req, res) => {
 
 app.get("/portal", (req, res) => res.redirect(readSession(req) ? "/inicio" : "/entra-roblox"));
 
+// Link personalizado para instalar o bot no servidor Discord.
+app.get("/convite", (_req, res) => {
+  const clientId = process.env.DISCORD_CLIENT_ID;
+  if (!clientId || !/^\\d{17,20}$/.test(clientId)) {
+    return res.status(503).send("O convite do Discord ainda não está configurado. Defina DISCORD_CLIENT_ID no ambiente do serviço.");
+  }
+  const invite = new URL("https://discord.com/oauth2/authorize");
+  invite.searchParams.set("client_id", clientId);
+  invite.searchParams.set("scope", "bot applications.commands");
+  invite.searchParams.set("permissions", "8");
+  invite.searchParams.set("integration_type", "0");
+  return res.redirect(302, invite.toString());
+});
+
 app.get("/", (_req, res) => {
   res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Exército Brasileiro</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#eef5f0;background:radial-gradient(ellipse at center,#183328 0%,#101a16 48%,#0b100e 100%);font-family:Arial,Helvetica,sans-serif}header{min-height:76px;padding:0 7%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff18;background:#0b100ecc}.brand{display:flex;align-items:center;gap:12px;color:#f3f7f4;font-size:19px;font-weight:800;letter-spacing:1px}.brand-text span{display:block;margin-top:4px;color:#a4b3aa;font-size:10px;letter-spacing:2px}nav a{color:#b7c5bc;font-size:12px;font-weight:bold;letter-spacing:1px;text-decoration:none}nav a:hover{color:#42f59b}main{min-height:calc(100vh - 76px);padding:32px 20px;display:flex;align-items:center;justify-content:center;text-align:center}.menu{width:min(100%,720px)}.eyebrow{margin-bottom:16px;color:#42f59b;font-size:12px;font-weight:bold;letter-spacing:4px}h1{margin:0;font-size:clamp(38px,8vw,76px);line-height:1;letter-spacing:2px}.subtitle{margin:22px auto 34px;color:#b7c5bc;font-size:17px;line-height:1.6}.buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}.button{display:inline-block;min-width:220px;padding:17px 24px;border:1px solid #42f59b;border-radius:9px;color:#07140d;background:linear-gradient(180deg,#49f5a0,#17bd69);box-shadow:0 8px 24px #18d87535;font-size:16px;font-weight:800;text-decoration:none;cursor:pointer}.button.secondary{color:#eaf5ee;background:#ffffff0a;box-shadow:none}#status{min-height:22px;margin-top:22px;color:#a9b8af;font-size:14px}footer{padding:16px;color:#77877d;font-size:11px;text-align:center}@media(max-width:600px){header{padding:12px 5%}.brand{gap:8px;font-size:14px}.brand-text span{font-size:8px}.button{width:min(100%,320px)}}</style></head><body><header><div class="brand"><div class="brand-text">EB | EXÉRCITO BRASILEIRO<span>COMUNIDADE NO ROBLOX</span></div></div><nav><a href="#acesso">ACESSO</a> &nbsp; <a href="/entrar-roblox">ENTRAR</a> &nbsp; <a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer">DISCORD</a></nav></header><main><section class="menu" id="acesso"><div class="eyebrow">PORTAL OFICIAL</div><h1>EXÉRCITO<br>BRASILEIRO</h1><p class="subtitle">Acesse o portal da comunidade e acompanhe as atividades do grupo.</p><div class="buttons"><a class="button" href="/entrar-roblox">Entrar com Roblox</a><button class="button secondary" type="button" onclick="window.open('https://discord.gg/exercitobielebzinho','_blank','noopener,noreferrer')">Acessar Discord</button></div><p id="status" aria-live="polite"></p></section></main><footer>Portal da comunidade · <a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></footer></body></html>`);
 });
