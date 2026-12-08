@@ -2265,23 +2265,26 @@ app.put("/api/painel/sincronizacao", requireAuth, requireRoleManagerOwner, rateL
       if (!Array.isArray(selected) || selected.length > 50) return res.status(400).json({ error: "A lista de cargos Discord é inválida." });
       if ([...new Set(selected.map(String))].some(id => !discordRoleIds.has(id))) return res.status(400).json({ error: "Só é possível associar cargos Discord abaixo do cargo mais alto do bot." });
     }
-    await databasePool.query("BEGIN");
+    const dbClient = await databasePool.connect();
+    await dbClient.query("BEGIN");
     try {
       for (const role of robloxRoles) {
         const ids = Array.isArray(mappings[String(role.id)]) ? [...new Set(mappings[String(role.id)].map(String))] : [];
         for (const id of ids) {
-          await databasePool.query("INSERT INTO discord_rank_managed_roles (guild_id, discord_role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [guild.id, id]);
+          await dbClient.query("INSERT INTO discord_rank_managed_roles (guild_id, discord_role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [guild.id, id]);
         }
         if (ids.length) {
-          await databasePool.query("INSERT INTO discord_rank_role_mappings (guild_id, roblox_role_id, roblox_role_name, discord_role_ids, updated_at) VALUES ($1, $2, $3, $4::jsonb, NOW()) ON CONFLICT (guild_id, roblox_role_id) DO UPDATE SET roblox_role_name = EXCLUDED.roblox_role_name, discord_role_ids = EXCLUDED.discord_role_ids, updated_at = NOW()", [guild.id, String(role.id), role.name, JSON.stringify(ids)]);
+          await dbClient.query("INSERT INTO discord_rank_role_mappings (guild_id, roblox_role_id, roblox_role_name, discord_role_ids, updated_at) VALUES ($1, $2, $3, $4::jsonb, NOW()) ON CONFLICT (guild_id, roblox_role_id) DO UPDATE SET roblox_role_name = EXCLUDED.roblox_role_name, discord_role_ids = EXCLUDED.discord_role_ids, updated_at = NOW()", [guild.id, String(role.id), role.name, JSON.stringify(ids)]);
         } else {
-          await databasePool.query("DELETE FROM discord_rank_role_mappings WHERE guild_id = $1 AND roblox_role_id = $2", [guild.id, String(role.id)]);
+          await dbClient.query("DELETE FROM discord_rank_role_mappings WHERE guild_id = $1 AND roblox_role_id = $2", [guild.id, String(role.id)]);
         }
       }
-      await databasePool.query("COMMIT");
+      await dbClient.query("COMMIT");
     } catch (error) {
-      await databasePool.query("ROLLBACK");
+      await dbClient.query("ROLLBACK");
       throw error;
+    } finally {
+      dbClient.release();
     }
     res.json({ success: true, message: "Associações salvas." });
   } catch (error) {
