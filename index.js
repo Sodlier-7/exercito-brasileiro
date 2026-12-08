@@ -469,106 +469,126 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         if(r.id&&r.rank>0&&r.rank<255)availableRoles.push({id:r.id,rank:r.rank,name:r.name,section:sec.title});
       }));
     }catch(_e){}
-    const list=document.createElement('div');
-    list.className='deliver-list';
+    const deliverForm=document.createElement('div');
+    deliverForm.className='deliver-list';
+    const nickWrap=document.createElement('div');
+    nickWrap.className='deliver-field';
+    const nickLabel=document.createElement('label');
+    nickLabel.textContent='Nome / Nick no Roblox';
+    const nickInput=document.createElement('input');
+    nickInput.className='deliver-input';
+    nickInput.maxLength=20;
+    nickInput.placeholder='Digite o nick do militar';
+    nickInput.autocomplete='off';
+    nickWrap.append(nickLabel,nickInput);
+    const lookupButton=document.createElement('button');
+    lookupButton.type='button';
+    lookupButton.className='channel-action secondary';
+    lookupButton.textContent='Consultar patente atual';
+    const currentRankBox=document.createElement('div');
+    currentRankBox.className='deliver-results';
     const reasonWrap=document.createElement('div');
     reasonWrap.className='deliver-field';
-    reasonWrap.innerHTML='<label for="deliver-reason">Motivo / Observação (Opcional - enviado no log do Discord)</label><input id="deliver-reason" class="deliver-input deliver-reason" type="text" maxlength="160" placeholder="Ex: Aprovado no Curso de Formação de Soldados">';
-    const actions=document.createElement('div');
-    actions.className='channel-action-row';
-    const addBtn=document.createElement('button');
-    addBtn.type='button';
-    addBtn.className='channel-action secondary';
-    addBtn.textContent='+ Adicionar outra patente';
-    const submitBtn=document.createElement('button');
-    submitBtn.type='button';
-    submitBtn.className='channel-action';
-    submitBtn.textContent='Entregar patente(s)';
-    const resultsBox=document.createElement('div');
-    resultsBox.className='deliver-results';
-    actions.append(addBtn,submitBtn);
-    deliveryView.append(list,reasonWrap,actions,resultsBox);
-    function updateRemoveButtons(){
-      const rows=list.querySelectorAll('.deliver-row');
-      rows.forEach(row=>{const btn=row.querySelector('.deliver-remove');if(btn)btn.disabled=rows.length<=1});
-    }
-    function createDeliverRow(){
-      const row=document.createElement('div');
-      row.className='deliver-row';
-      const nickField=document.createElement('div');
-      nickField.className='deliver-field';
-      const nickLabel=document.createElement('label');
-      nickLabel.textContent='Nick no Roblox';
-      const nickInput=document.createElement('input');
-      nickInput.type='text';
-      nickInput.className='deliver-input deliver-nick';
-      nickInput.placeholder='Ex: Soldado_Biel';
-      nickInput.required=true;
-      nickField.append(nickLabel,nickInput);
-      const rankField=document.createElement('div');
-      rankField.className='deliver-field';
-      const rankLabel=document.createElement('label');
-      rankLabel.textContent='Nova Patente';
-      const rankSelect=document.createElement('select');
-      rankSelect.className='deliver-select deliver-rank';
-      const defaultOpt=document.createElement('option');
-      defaultOpt.value='';
-      defaultOpt.textContent=availableRoles.length?'Selecione a patente...':'Erro ao carregar patentes do grupo';
-      rankSelect.append(defaultOpt);
-      availableRoles.forEach(role=>{
-        const opt=document.createElement('option');
-        opt.value=String(role.id);
-        opt.textContent='['+role.rank+'] '+role.name;
-        rankSelect.append(opt);
-      });
-      rankField.append(rankLabel,rankSelect);
-      const removeBtn=document.createElement('button');
-      removeBtn.type='button';
-      removeBtn.className='deliver-remove';
-      removeBtn.textContent='Remover';
-      removeBtn.addEventListener('click',()=>{if(list.children.length>1){row.remove();updateRemoveButtons()}});
-      row.append(nickField,rankField,removeBtn);
-      list.append(row);
-      updateRemoveButtons();
-    }
-    createDeliverRow();
-    addBtn.addEventListener('click',()=>createDeliverRow());
-    submitBtn.addEventListener('click',async()=>{
-      resultsBox.replaceChildren();
-      const items=[];
-      for(const row of Array.from(list.querySelectorAll('.deliver-row'))){
-        const username=row.querySelector('.deliver-nick').value.trim().replace(/^@/,'');
-        const roleId=row.querySelector('.deliver-rank').value;
-        if(!username||!roleId){
-          const err=document.createElement('div');
-          err.className='deliver-result-item err';
-          err.textContent='Preencha o nick e selecione a patente em todas as linhas antes de enviar.';
-          resultsBox.append(err);
-          return;
-        }
-        items.push({username,roleId:Number(roleId)});
+    const reasonLabel=document.createElement('label');
+    reasonLabel.textContent='Motivo da promoção (obrigatório)';
+    const reasonInput=document.createElement('input');
+    reasonInput.className='deliver-input';
+    reasonInput.maxLength=160;
+    reasonInput.placeholder='Ex: Aprovado no treinamento';
+    reasonWrap.append(reasonLabel,reasonInput);
+    const submitButton=document.createElement('button');
+    submitButton.type='button';
+    submitButton.className='channel-action';
+    submitButton.textContent='Promover uma patente';
+    submitButton.disabled=true;
+    const deliveryResults=document.createElement('div');
+    deliveryResults.className='deliver-results';
+    deliverForm.append(nickWrap,lookupButton,currentRankBox,reasonWrap,submitButton,deliveryResults);
+    deliveryView.append(deliverForm);
+    let checkedMember=null;
+    lookupButton.addEventListener('click',async()=>{
+      currentRankBox.replaceChildren();
+      deliveryResults.replaceChildren();
+      submitButton.disabled=true;
+      checkedMember=null;
+      const username=nickInput.value.trim().replace(/^@/,'');
+      if(!/^[A-Za-z0-9_]{3,20}$/.test(username)){
+        const err=document.createElement('div');
+        err.className='deliver-result-item err';
+        err.textContent='Digite um nick Roblox válido.';
+        currentRankBox.append(err);
+        return;
       }
-      const reason=document.getElementById('deliver-reason').value.trim();
-      submitBtn.disabled=true;
-      submitBtn.textContent='Entregando pelo bot...';
+      lookupButton.disabled=true;
+      lookupButton.textContent='Consultando...';
       try{
-        const res=await fetch('/api/roblox/patentes/entregar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items,reason})});
-        const data=await res.json();
-        if(!res.ok)throw new Error(data.error||'Falha ao processar entrega de patentes.');
-        (data.results||[]).forEach(item=>{
-          const div=document.createElement('div');
-          div.className='deliver-result-item '+(item.success?'ok':'err');
-          div.textContent=item.success?'✓ @'+item.username+': patente alterada de '+item.oldRole+' para '+item.newRole+'.':'✕ @'+item.username+': '+item.error;
-          resultsBox.append(div);
-        });
+        const response=await fetch('/api/roblox/membros/'+encodeURIComponent(username)+'/patente-atual',{headers:{Accept:'application/json'}});
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||'Não foi possível consultar a patente atual.');
+        checkedMember={username:data.username,currentRank:Number(data.currentRank),nextRoleId:Number(data.nextRoleId),currentRole:data.currentRole,nextRole:data.nextRole};
+        const current=document.createElement('div');
+        current.className='deliver-result-item';
+        current.textContent='Patente atual: ['+data.currentRank+'] '+data.currentRole;
+        const next=document.createElement('div');
+        next.className='deliver-result-item ok';
+        next.textContent='Próxima patente: ['+data.nextRank+'] '+data.nextRole;
+        currentRankBox.append(current,next);
+        submitButton.disabled=false;
       }catch(error){
-        const div=document.createElement('div');
-        div.className='deliver-result-item err';
-        div.textContent=error.message;
-        resultsBox.append(div);
+        const err=document.createElement('div');
+        err.className='deliver-result-item err';
+        err.textContent=error.message;
+        currentRankBox.append(err);
       }finally{
-        submitBtn.disabled=false;
-        submitBtn.textContent='Entregar patente(s)';
+        lookupButton.disabled=false;
+        lookupButton.textContent='Consultar patente atual';
+      }
+    });
+    nickInput.addEventListener('input',()=>{
+      checkedMember=null;
+      submitButton.disabled=true;
+      currentRankBox.replaceChildren();
+      deliveryResults.replaceChildren();
+    });
+    submitButton.addEventListener('click',async()=>{
+      deliveryResults.replaceChildren();
+      const reason=reasonInput.value.trim();
+      if(!checkedMember){
+        const err=document.createElement('div');
+        err.className='deliver-result-item err';
+        err.textContent='Consulte a patente atual antes de promover.';
+        deliveryResults.append(err);
+        return;
+      }
+      if(!reason){
+        const err=document.createElement('div');
+        err.className='deliver-result-item err';
+        err.textContent='Informe o motivo da promoção.';
+        deliveryResults.append(err);
+        return;
+      }
+      submitButton.disabled=true;
+      submitButton.textContent='Promovendo...';
+      try{
+        const response=await fetch('/api/roblox/patentes/entregar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:checkedMember.username,reason})});
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||'Não foi possível promover o militar.');
+        const ok=document.createElement('div');
+        ok.className='deliver-result-item ok';
+        ok.textContent='✓ @'+data.username+': promovido de '+data.oldRole+' para '+data.newRole+'.';
+        deliveryResults.append(ok);
+        currentRankBox.replaceChildren();
+        checkedMember=null;
+        nickInput.value='';
+        reasonInput.value='';
+      }catch(error){
+        const err=document.createElement('div');
+        err.className='deliver-result-item err';
+        err.textContent=error.message;
+        deliveryResults.append(err);
+      }finally{
+        submitButton.disabled=!checkedMember;
+        submitButton.textContent='Promover uma patente';
       }
     });
     let revokeAllowed=false;
@@ -937,97 +957,73 @@ app.get("/api/roblox/hierarquia", async (_req, res) => {
   }
 });
 
-app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission, async (req, res) => {
-  const items = Array.isArray(req.body.items) ? req.body.items : [];
-  const executor = req.robloxSession.username;
-  const reason = typeof req.body.reason === "string" ? req.body.reason.trim() : "Não informado";
-
-  if (items.length === 0 || items.length > 25) {
-    return res.status(400).json({ error: "Envie entre 1 e 25 entregas por vez." });
-  }
-
-  let roles;
+app.get("/api/roblox/membros/:username/patente-atual", requireAuth, requirePatentePermission, async (req, res) => {
+  const username = String(req.params.username || "").trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
   try {
-    roles = await getGroupRoles();
+    const user = await getRobloxUser(username);
+    if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
+    const membership = await getGroupMembership(user.id, user.name);
+    if (!membership.isGroupMember) return res.status(400).json({ error: "Este militar não faz parte do grupo." });
+    const roles = await getGroupRoles();
+    const currentRole = roles.find((role) => role.rank === Number(membership.roleRank));
+    const nextRole = roles.find((role) => role.rank === Number(membership.roleRank) + 1);
+    if (!nextRole || nextRole.rank >= 255) return res.status(400).json({ error: "Não existe uma próxima patente disponível para este militar." });
+    if (!req.actorMembership || nextRole.rank >= req.actorMembership.roleRank) return res.status(403).json({ error: "Você só pode entregar patentes inferiores ao seu próprio Rank." });
+    return res.json({
+      userId: String(user.id),
+      username: user.name,
+      currentRank: Number(membership.roleRank),
+      currentRole: currentRole ? currentRole.name : (membership.roleName || "Patente atual"),
+      nextRank: Number(nextRole.rank),
+      nextRoleId: Number(nextRole.id),
+      nextRole: nextRole.name
+    });
   } catch (error) {
-    return res.status(502).json({ error: error.message });
+    return res.status(502).json({ error: error.message || "Não foi possível consultar a patente atual." });
   }
+});
 
-  const results = [];
+app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission, async (req, res) => {
+  const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
+  const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
+  const executor = req.robloxSession.username;
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
+  if (!reason) return res.status(400).json({ error: "Informe o motivo da promoção." });
+  try {
+    const user = await getRobloxUser(username);
+    if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
+    const membership = await getGroupMembership(user.id, user.name);
+    if (!membership.isGroupMember) return res.status(400).json({ error: "Este militar não faz parte do grupo." });
+    const roles = await getGroupRoles();
+    const targetRole = roles.find((role) => role.rank === Number(membership.roleRank) + 1);
+    if (!targetRole || targetRole.rank >= 255) return res.status(400).json({ error: "Não existe uma próxima patente disponível para este militar." });
+    if (!req.actorMembership || targetRole.rank >= req.actorMembership.roleRank) return res.status(403).json({ error: "Você só pode entregar patentes inferiores ao seu próprio Rank." });
+    await setRobloxGroupRole(user.id, targetRole.id);
 
-  for (const item of items) {
-    const username = typeof item.username === "string" ? item.username.trim().replace(/^@/, "") : "";
-    const targetRoleId = Number(item.roleId);
-    const targetRole = roles.find((r) => r.id === targetRoleId);
-
-    if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
-      results.push({ username: username || "inválido", success: false, error: "Nick Roblox inválido." });
-      continue;
+    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+      try {
+        const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
+        if (channel && channel.isTextBased()) {
+          const embed = new EmbedBuilder()
+            .setColor(0x42f59b)
+            .setTitle("Entrega de Patente Realizada")
+            .setDescription("• **" + user.name + "**: " + (membership.roleName || "Sem patente") + " ➔ " + targetRole.name)
+            .addFields(
+              { name: "Responsável", value: executor, inline: true },
+              { name: "Motivo", value: reason, inline: true }
+            )
+            .setTimestamp();
+          await channel.send({ embeds: [embed] });
+        }
+      } catch (err) {
+        console.error("Erro ao enviar log de patente no Discord:", err.message);
+      }
     }
-    if (!targetRole || targetRole.rank <= 0 || targetRole.rank >= 255) {
-      results.push({ username, success: false, error: "Patente selecionada inválida." });
-      continue;
-    }
-
-    try {
-      const user = await getRobloxUser(username);
-      if (!user) {
-        results.push({ username, success: false, error: "Usuário não encontrado no Roblox." });
-        continue;
-      }
-
-      const membership = await getGroupMembership(user.id, user.name);
-      if (!membership.isGroupMember) {
-        results.push({ username: user.name, success: false, error: "Este jogador não está no grupo do Exército Brasileiro." });
-        continue;
-      }
-
-      if (targetRole.rank <= membership.roleRank) {
-        results.push({ username: user.name, success: false, error: "A nova patente precisa ser superior à patente atual." });
-        continue;
-      }
-      if (!req.actorMembership || targetRole.rank >= req.actorMembership.roleRank) {
-        results.push({ username: user.name, success: false, error: "Você só pode entregar patentes inferiores ao seu próprio Rank." });
-        continue;
-      }
-
-      await setRobloxGroupRole(user.id, targetRole.id);
-
-      results.push({
-        username: user.name,
-        success: true,
-        oldRole: membership.roleName || "Sem patente",
-        newRole: targetRole.name,
-      });
-    } catch (error) {
-      results.push({ username, success: false, error: error.message || "Erro ao alterar patente." });
-    }
+    return res.json({ success: true, username: user.name, oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, newRank: targetRole.rank });
+  } catch (error) {
+    return res.status(502).json({ error: error.message || "Não foi possível entregar a patente." });
   }
-
-  // Envia log para o canal do Discord se o bot estiver conectado e LOG_CHANNEL_ID estiver no .env
-  const successful = results.filter((r) => r.success);
-  if (successful.length > 0 && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
-    try {
-      const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
-      if (channel && channel.isTextBased()) {
-        const lines = successful.map((s) => `• **${s.username}**: \`${s.oldRole}\` ➔ \`${s.newRole}\``).join("\n");
-        const embed = new EmbedBuilder()
-          .setColor(0x42f59b)
-          .setTitle("✦ Entrega de Patente Realizada")
-          .setDescription(lines)
-          .addFields(
-            { name: "Responsável", value: executor, inline: true },
-            { name: "Motivo", value: reason || "Não informado", inline: true }
-          )
-          .setTimestamp();
-        await channel.send({ embeds: [embed] });
-      }
-    } catch (err) {
-      console.error("Erro ao enviar log de patente no Discord:", err.message);
-    }
-  }
-
-  res.json({ results });
 });
 
 app.get("/api/roblox/revogacao/permissao", requireAuth, async (req, res) => {
