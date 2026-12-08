@@ -2,7 +2,7 @@ require("dotenv").config();
 
 const crypto = require("crypto");
 const express = require("express");
-const { Client, Events, GatewayIntentBits } = require("discord.js");
+const { Client, Events, GatewayIntentBits, EmbedBuilder } = require("discord.js");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -20,6 +20,7 @@ const pendingBioCodes = new Map();
 const pendingAuthorizations = new Map();
 let cachedRoles = null;
 let rolesCacheExpiresAt = 0;
+let discordBot = null;
 
 const HIERARCHY_SECTIONS = [
   { title: "[ADM-G] Administração Geral", ranks: [250, 251, 252, 253, 254, 255], color: "#f6c453" },
@@ -35,7 +36,7 @@ const HIERARCHY_SECTIONS = [
   { title: "[PR] Praças", ranks: [1, 2, 3], color: "#42d66b" },
 ];
 
-app.use(express.json({ limit: "10kb" }));
+app.use(express.json({ limit: "25kb" }));
 
 // --- UTILITÁRIOS GERAIS E OAUTH ---
 
@@ -76,7 +77,7 @@ function createBioCode() {
   return `eb-do-biel-${words[crypto.randomInt(words.length)]}`;
 }
 
-// --- CONSULTAS API ROBLOX ---
+// --- CONSULTAS E AÇÕES API ROBLOX (INCLUINDO BOT DE PATENTES) ---
 
 async function getRobloxUser(username) {
   const response = await fetch("https://users.roblox.com/v1/usernames/users", {
@@ -107,12 +108,18 @@ async function getGroupMembership(userId, username) {
     if (!response.ok) throw new Error("Não foi possível consultar os grupos públicos deste perfil.");
     const result = await response.json();
     const membership = (result.data || []).find((item) => Number(item.group && item.group.id) === ROBLOX_GROUP_ID);
-    if (!membership || !membership.role) return { isGroupMember: false, roleName: null, rank: `Não está no grupo · ${username}` };
+    if (!membership || !membership.role) return { isGroupMember: false, roleId: null, roleRank: 0, roleName: null, rank: `Não está no grupo · ${username}` };
     const roleName = String(membership.role.name || "Membro").trim();
     const bracketedRank = roleName.match(/\[[^\]]+\]/);
-    return { isGroupMember: true, roleName, rank: `${bracketedRank ? bracketedRank[0] : roleName} ${username}` };
+    return {
+      isGroupMember: true,
+      roleId: Number(membership.role.id),
+      roleRank: Number(membership.role.rank) || 0,
+      roleName,
+      rank: `${bracketedRank ? bracketedRank[0] : roleName} ${username}`
+    };
   } catch (_error) {
-    return { isGroupMember: false, roleName: null, rank: `Cargo indisponível · ${username}` };
+    return { isGroupMember: false, roleId: null, roleRank: 0, roleName: null, rank: `Cargo indisponível · ${username}` };
   }
 }
 
@@ -122,12 +129,43 @@ async function getGroupRoles() {
   if (!response.ok) throw new Error("Não foi possível carregar a hierarquia pública do grupo.");
   const result = await response.json();
   cachedRoles = (result.roles || []).map((role) => ({
+    id: Number(role.id),
     name: String(role.name || "Cargo"),
     rank: Number(role.rank) || 0,
     memberCount: Number(role.memberCount) || 0,
   }));
   rolesCacheExpiresAt = Date.now() + 5 * 60 * 1000;
   return cachedRoles;
+}
+
+// Altera a patente do usuário no grupo Roblox (substituindo automaticamente a anterior)
+async function setRobloxGroupRole(userId, roleId) {
+  const cookie = process.env.ROBLOX_BOT_COOKIE;
+  if (!cookie) {
+    throw new Error("ROBLOX_BOT_COOKIE não configurado no arquivo .env do servidor.");
+  }
+
+  const endpoint = `https://groups.roblox.com/v1/groups/${ROBLOX_GROUP_ID}/users/${encodeURIComponent(userId)}`;
+  const headers = {
+    "Content-Type": "application/json",
+    "Cookie": `.ROBLOSECURITY=${cookie}`,
+  };
+  const body = JSON.stringify({ roleId: Number(roleId) });
+
+  // 1ª chamada para obter o X-CSRF-TOKEN obrigatório da Roblox
+  let response = await fetch(endpoint, { method: "PATCH", headers, body, signal: AbortSignal.timeout(12000) });
+  if (response.status === 403) {
+    const csrfToken = response.headers.get("x-csrf-token");
+    if (!csrfToken) throw new Error("Cookie da conta bot inválido ou expirado (falha ao gerar token CSRF).");
+    headers["x-csrf-token"] = csrfToken;
+    response = await fetch(endpoint, { method: "PATCH", headers, body, signal: AbortSignal.timeout(12000) });
+  }
+
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    const msg = errData.errors && errData.errors[0] && errData.errors[0].message;
+    throw new Error(msg || `Erro HTTP ${response.status} ao alterar patente no grupo Roblox.`);
+  }
 }
 
 // --- COMPONENTES DE UI / HTML / CSS ---
@@ -148,7 +186,7 @@ const publicNavigation = `<header class="eb-public-nav"><a class="eb-brand" href
 const publicFooter = `<footer class="eb-public-footer">Portal do Exército Brasileiro · <a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></footer>`;
 
 const channelNavigationStyles = `<style id="channel-navigation-styles">
-.channel-nav{display:grid;gap:14px;margin-top:22px;width:100%}.channel-category{overflow:hidden;border:1px solid #ffffff10;border-radius:12px;background:#ffffff04}.category-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;padding:12px;color:#dce7df;background:transparent;border:0;text-align:left;font:inherit;font-size:11px;font-weight:900;letter-spacing:1.15px;cursor:pointer}.category-toggle:hover{color:#47ef98;background:#ffffff06}.category-chevron{color:#8f9d94;transition:transform .18s}.category-toggle[aria-expanded="false"] .category-chevron{transform:rotate(-90deg)}.channel-list{display:grid;gap:4px;padding:0 6px 7px}.channel-list[hidden]{display:none}.channel-link{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;color:#bdc9c1;font-size:13px;font-weight:700;text-decoration:none;transition:background .15s,color .15s}.channel-link:hover,.channel-link.active{color:#45ee98;background:#ffffff0c}.channel-icon{width:18px;color:#82948a;text-align:center}.channel-link.active .channel-icon{color:#45ee98}.channel-page{max-width:980px;padding:28px;border:1px solid #16864c88;border-radius:19px;background:linear-gradient(135deg,#142019,#101419)}.channel-page h2{margin:0 0 12px;color:#f1f7f3;font-size:clamp(26px,4vw,36px)}.channel-page-intro{max-width:680px;margin:0;color:#c1c8d4;font-size:15px;line-height:1.75}.channel-eyebrow{margin:0 0 12px;color:#42f59b;font-size:11px;font-weight:900;letter-spacing:2px;text-transform:uppercase}.channel-info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:24px}.channel-info-card{padding:16px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}.channel-info-card strong{display:block;margin-bottom:7px}.channel-info-card span{color:#aebbb3;font-size:13px;line-height:1.6}.rules-document-shell{margin-top:24px;overflow:hidden;border:1px solid #5865f244;border-radius:16px;background:#0d1118}.rules-document-tabs{display:grid;grid-template-columns:1fr 1fr;background:#ffffff06}.rules-document-tab{min-height:58px;padding:12px 16px;border:0;border-right:1px solid #ffffff10;color:#bdc8d1;background:transparent;font:900 14px Arial,sans-serif;cursor:pointer}.rules-document-tab:last-child{border-right:0}.rules-document-tab.active{color:#fff;background:#5865f22e;box-shadow:inset 0 -3px #5865f2}.rules-document-frame-wrap{height:min(68vh,720px);background:#fff}.rules-document-frame{width:100%;height:100%;border:0}.channel-footnote{margin-top:22px;padding:14px 16px;border-left:3px solid #42f59b;border-radius:8px;color:#aebbb3;background:#ffffff08;font-size:13px;line-height:1.65}.channel-action-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}.channel-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:11px 16px;border:1px solid #42f59b;border-radius:11px;color:#09130e;background:#42f59b;font-size:13px;font-weight:900;text-decoration:none;cursor:pointer}.channel-action.secondary{border-color:#ffffff26;color:#e8eee9;background:#ffffff0a}@media(max-width:760px){.channel-page{padding:22px}.rules-document-tabs{grid-template-columns:1fr}.rules-document-tab{border-right:0;border-bottom:1px solid #ffffff10}.rules-document-frame-wrap{height:65vh}}
+.channel-nav{display:grid;gap:14px;margin-top:22px;width:100%}.channel-category{overflow:hidden;border:1px solid #ffffff10;border-radius:12px;background:#ffffff04}.category-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;padding:12px;color:#dce7df;background:transparent;border:0;text-align:left;font:inherit;font-size:11px;font-weight:900;letter-spacing:1.15px;cursor:pointer}.category-toggle:hover{color:#47ef98;background:#ffffff06}.category-chevron{color:#8f9d94;transition:transform .18s}.category-toggle[aria-expanded="false"] .category-chevron{transform:rotate(-90deg)}.channel-list{display:grid;gap:4px;padding:0 6px 7px}.channel-list[hidden]{display:none}.channel-link{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;color:#bdc9c1;font-size:13px;font-weight:700;text-decoration:none;transition:background .15s,color .15s}.channel-link:hover,.channel-link.active{color:#45ee98;background:#ffffff0c}.channel-icon{width:18px;color:#82948a;text-align:center}.channel-link.active .channel-icon{color:#45ee98}.channel-page{max-width:980px;padding:28px;border:1px solid #16864c88;border-radius:19px;background:linear-gradient(135deg,#142019,#101419)}.channel-page h2{margin:0 0 12px;color:#f1f7f3;font-size:clamp(26px,4vw,36px)}.channel-page-intro{max-width:680px;margin:0;color:#c1c8d4;font-size:15px;line-height:1.75}.channel-eyebrow{margin:0 0 12px;color:#42f59b;font-size:11px;font-weight:900;letter-spacing:2px;text-transform:uppercase}.channel-info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:24px}.channel-info-card{padding:16px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}.channel-info-card strong{display:block;margin-bottom:7px}.channel-info-card span{color:#aebbb3;font-size:13px;line-height:1.6}.rules-document-shell{margin-top:24px;overflow:hidden;border:1px solid #5865f244;border-radius:16px;background:#0d1118}.rules-document-tabs{display:grid;grid-template-columns:1fr 1fr;background:#ffffff06}.rules-document-tab{min-height:58px;padding:12px 16px;border:0;border-right:1px solid #ffffff10;color:#bdc8d1;background:transparent;font:900 14px Arial,sans-serif;cursor:pointer}.rules-document-tab:last-child{border-right:0}.rules-document-tab.active{color:#fff;background:#5865f22e;box-shadow:inset 0 -3px #5865f2}.rules-document-frame-wrap{height:min(68vh,720px);background:#fff}.rules-document-frame{width:100%;height:100%;border:0}.channel-footnote{margin-top:22px;padding:14px 16px;border-left:3px solid #42f59b;border-radius:8px;color:#aebbb3;background:#ffffff08;font-size:13px;line-height:1.65}.channel-action-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}.channel-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:11px 16px;border:1px solid #42f59b;border-radius:11px;color:#09130e;background:#42f59b;font-size:13px;font-weight:900;text-decoration:none;cursor:pointer}.channel-action:disabled{opacity:.6;cursor:wait}.channel-action.secondary{border-color:#ffffff26;color:#e8eee9;background:#ffffff0a}.deliver-panel{margin-top:24px;display:grid;gap:16px}.deliver-list{display:grid;gap:12px}.deliver-row{display:grid;grid-template-columns:1.2fr 1.3fr auto;gap:12px;align-items:end;padding:16px;border:1px solid #ffffff16;border-radius:14px;background:#ffffff05}.deliver-field{display:grid;gap:6px}.deliver-field label{color:#9eb0a5;font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}.deliver-input,.deliver-select{width:100%;padding:12px 14px;border:1px solid #3c4d43;border-radius:10px;color:#f2f7f4;background:#0c120f;font:inherit;font-size:13px;outline:none}.deliver-input:focus,.deliver-select:focus{border-color:#42f59b}.deliver-remove{min-height:43px;padding:0 14px;border:1px solid #ff6b6b44;border-radius:10px;color:#ff9e9e;background:#ff6b6b12;font-weight:800;cursor:pointer}.deliver-remove:disabled{opacity:.3;cursor:not-allowed}.deliver-reason{width:100%}.deliver-results{display:grid;gap:8px;margin-top:12px}.deliver-result-item{padding:11px 14px;border-radius:10px;font-size:13px;line-height:1.5}.deliver-result-item.ok{border:1px solid #42f59b44;background:#42f59b14;color:#8efac0}.deliver-result-item.err{border:1px solid #ff6b6b44;background:#ff6b6b14;color:#ffb4b4}@media(max-width:760px){.channel-page{padding:22px}.rules-document-tabs{grid-template-columns:1fr}.rules-document-tab{border-right:0;border-bottom:1px solid #ffffff10}.rules-document-frame-wrap{height:65vh}.deliver-row{grid-template-columns:1fr}}
 </style>`;
 
 const channelNavigationScript = `<script id="channel-navigation-script">
@@ -179,23 +217,193 @@ const channelNavigationScript = `<script id="channel-navigation-script">
   const pages={
     discord:{title:'Discord',icon:'◉',category:'Entrada',intro:'Faça parte da comunidade oficial do Exército Brasileiro e acompanhe avisos, treinamentos e atividades.',cards:[['Avisos','Acompanhe comunicados oficiais da comunidade.'],['Treinamentos','Confira as atividades divulgadas pela liderança.'],['Comunidade','Converse com os membros nos canais oficiais.']],action:'Entrar no servidor',url:'https://discord.gg/exercitobielebzinho'},
     regras:{title:'Regras',icon:'≡',category:'Entrada',intro:'Consulte os documentos oficiais diretamente nesta página.',cards:[['Regras Gerais','Leia as orientações completas da organização.'],['Normas e Procedimentos','Confira os procedimentos oficiais aplicáveis aos membros.']],rules:true},
-    entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Área para consultar e organizar entregas de patente após treinamentos ou revogações.',cards:[['Treino','Confirme a conclusão do treinamento.'],['Revogação','Use o procedimento indicado pela liderança.'],['Conferência','Verifique usuário, patente e motivo.']],note:'Esta página não altera patentes automaticamente.'},
+    entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Selecione o nick do militar e a nova patente. O bot atualizará o cargo no grupo Roblox substituindo automaticamente a patente anterior.',cards:[['1. Nick Roblox','Informe o usuário exato no Roblox.'],['2. Nova Patente','A patente antiga será removida automaticamente.'],['3. Lote','Use o botão "+ Adicionar outra patente" para entregar várias de uma vez.']],deliver:true},
     rebaixamento:{title:'Rebaixamento',icon:'↓',category:'Exército Brasileiro',intro:'Área informativa para consultar procedimentos de rebaixamento de patente.',cards:[['Autorização','Confirme a decisão da liderança.'],['Dados','Tenha usuário, patente e motivo.'],['Registro','Atualize os registros oficiais após a autorização.']],note:'Siga sempre os procedimentos e autorizações oficiais.'},
     exilio:{title:'Exílio',icon:'⛨',category:'Exército Brasileiro',intro:'Consulte orientações gerais sobre exílio e encaminhe dúvidas aos responsáveis.',cards:[['Análise','Reúna os dados relevantes.'],['Autorização','Confirme a decisão da liderança.'],['Procedimento','Siga as regras oficiais da organização.']],note:'Esta página não executa ações no grupo automaticamente.'},
     ban:{title:'Ban',icon:'※',category:'Exército Brasileiro',intro:'Aqui será uma seção de banimentos que ainda está em desenvolvimento, logo logo estará feito.',cards:[['Análise','Bom, é preciso as comprovações suficientes para conseguir fazer o relatório de Ban'],['Autorização','Confirme a decisão da liderança.'],['Procedimento','Siga as regras oficiais da organização.']],note:'Esta página não executa ações no grupo automaticamente.'}
   };
 
   let inicioHTML=null;
-  let activeKey=null;
 
   function saveInicio(){if(!inicioHTML)inicioHTML=dashboard.innerHTML}
   function setActive(key){nav.querySelectorAll('.channel-link').forEach(link=>{const on=link.dataset.channel===key;link.classList.toggle('active',on);on?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current')})}
   function card(title,text){const article=document.createElement('article');article.className='channel-info-card';const strong=document.createElement('strong');strong.textContent=title;const span=document.createElement('span');span.textContent=text;article.append(strong,span);return article}
 
+  async function mountDeliverUI(section){
+    const panel=document.createElement('div');
+    panel.className='deliver-panel';
+
+    const list=document.createElement('div');
+    list.className='deliver-list';
+
+    const reasonWrap=document.createElement('div');
+    reasonWrap.className='deliver-field';
+    reasonWrap.innerHTML='<label for="deliver-reason">Motivo / Observação (Opcional - enviado no log do Discord)</label><input id="deliver-reason" class="deliver-input deliver-reason" type="text" maxlength="160" placeholder="Ex: Aprovado no Curso de Formação de Soldados">';
+
+    const actions=document.createElement('div');
+    actions.className='channel-action-row';
+
+    const addBtn=document.createElement('button');
+    addBtn.type='button';
+    addBtn.className='channel-action secondary';
+    addBtn.textContent='+ Adicionar outra patente';
+
+    const submitBtn=document.createElement('button');
+    submitBtn.type='button';
+    submitBtn.className='channel-action';
+    submitBtn.textContent='Entregar patente(s)';
+
+    const resultsBox=document.createElement('div');
+    resultsBox.className='deliver-results';
+
+    actions.append(addBtn,submitBtn);
+    panel.append(list,reasonWrap,actions,resultsBox);
+    section.append(panel);
+
+    let availableRoles=[];
+    try{
+      const res=await fetch('/api/roblox/hierarquia');
+      const data=await res.json();
+      if(res.ok&&Array.isArray(data.sections)){
+        data.sections.forEach(sec=>{
+          sec.roles.forEach(r=>{
+            if(r.id&&r.rank>0&&r.rank<255){
+              availableRoles.push({id:r.id,rank:r.rank,name:r.name,section:sec.title});
+            }
+          });
+        });
+      }
+    }catch(_e){}
+
+    function updateRemoveButtons(){
+      const rows=list.querySelectorAll('.deliver-row');
+      rows.forEach(row=>{
+        const btn=row.querySelector('.deliver-remove');
+        if(btn)btn.disabled=rows.length<=1;
+      });
+    }
+
+    function createDeliverRow(){
+      const row=document.createElement('div');
+      row.className='deliver-row';
+
+      const nickField=document.createElement('div');
+      nickField.className='deliver-field';
+      const nickLabel=document.createElement('label');
+      nickLabel.textContent='Nick no Roblox';
+      const nickInput=document.createElement('input');
+      nickInput.type='text';
+      nickInput.className='deliver-input deliver-nick';
+      nickInput.placeholder='Ex: Soldado_Biel';
+      nickInput.required=true;
+      nickField.append(nickLabel,nickInput);
+
+      const rankField=document.createElement('div');
+      rankField.className='deliver-field';
+      const rankLabel=document.createElement('label');
+      rankLabel.textContent='Nova Patente (Remove a anterior)';
+      const rankSelect=document.createElement('select');
+      rankSelect.className='deliver-select deliver-rank';
+
+      if(availableRoles.length===0){
+        const opt=document.createElement('option');
+        opt.value='';
+        opt.textContent='Erro ao carregar patentes do grupo';
+        rankSelect.append(opt);
+      }else{
+        const defaultOpt=document.createElement('option');
+        defaultOpt.value='';
+        defaultOpt.textContent='Selecione a patente...';
+        rankSelect.append(defaultOpt);
+        availableRoles.forEach(role=>{
+          const opt=document.createElement('option');
+          opt.value=String(role.id);
+          opt.textContent=`[${role.rank}] ${role.name}`;
+          rankSelect.append(opt);
+        });
+      }
+      rankField.append(rankLabel,rankSelect);
+
+      const removeBtn=document.createElement('button');
+      removeBtn.type='button';
+      removeBtn.className='deliver-remove';
+      removeBtn.textContent='Remover';
+      removeBtn.addEventListener('click',()=>{
+        if(list.children.length>1){
+          row.remove();
+          updateRemoveButtons();
+        }
+      });
+
+      row.append(nickField,rankField,removeBtn);
+      list.append(row);
+      updateRemoveButtons();
+    }
+
+    createDeliverRow();
+
+    addBtn.addEventListener('click',()=>createDeliverRow());
+
+    submitBtn.addEventListener('click',async()=>{
+      resultsBox.replaceChildren();
+      const rows=Array.from(list.querySelectorAll('.deliver-row'));
+      const items=[];
+
+      for(const row of rows){
+        const username=row.querySelector('.deliver-nick').value.trim().replace(/^@/,'');
+        const roleId=row.querySelector('.deliver-rank').value;
+        if(!username||!roleId){
+          const err=document.createElement('div');
+          err.className='deliver-result-item err';
+          err.textContent='Preencha o nick e selecione a patente em todas as linhas antes de enviar.';
+          resultsBox.append(err);
+          return;
+        }
+        items.push({username,roleId:Number(roleId)});
+      }
+
+      let account=null;
+      try{account=JSON.parse(sessionStorage.getItem('ebVerifiedRoblox')||'null')}catch(_e){}
+      const executor=account&&account.username?account.username:'Desconhecido';
+      const reason=document.getElementById('deliver-reason').value.trim();
+
+      submitBtn.disabled=true;
+      submitBtn.textContent='Entregando pelo bot...';
+
+      try{
+        const res=await fetch('/api/roblox/patentes/entregar',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({items,executor,reason})
+        });
+        const data=await res.json();
+        if(!res.ok)throw new Error(data.error||'Falha ao processar entrega de patentes.');
+
+        (data.results||[]).forEach(item=>{
+          const div=document.createElement('div');
+          div.className='deliver-result-item '+(item.success?'ok':'err');
+          div.textContent=item.success
+            ? `✓ @${item.username}: patente anterior (${item.oldRole}) removida e alterada para ${item.newRole}.`
+            : `✕ @${item.username}: ${item.error}`;
+          resultsBox.append(div);
+        });
+      }catch(error){
+        const div=document.createElement('div');
+        div.className='deliver-result-item err';
+        div.textContent=error.message;
+        resultsBox.append(div);
+      }finally{
+        submitBtn.disabled=false;
+        submitBtn.textContent='Entregar patente(s)';
+      }
+    });
+  }
+
   function renderChannel(key){const page=pages[key];if(!page)return;saveInicio();setActive(key);dashboard.replaceChildren();const heading=document.createElement('h1');heading.className='page-title';const icon=document.createElement('span');icon.className='home-icon';icon.textContent=page.icon;heading.append(icon,document.createTextNode(page.title));const underline=document.createElement('div');underline.className='underline';const section=document.createElement('section');section.className='channel-page';const eyebrow=document.createElement('p');eyebrow.className='channel-eyebrow';eyebrow.textContent=page.category;const title=document.createElement('h2');title.textContent=page.title;const intro=document.createElement('p');intro.className='channel-page-intro';intro.textContent=page.intro;section.append(eyebrow,title,intro);const grid=document.createElement('div');grid.className='channel-info-grid';page.cards.forEach(item=>grid.append(card(item[0],item[1])));section.append(grid);
+    if(page.deliver){mountDeliverUI(section)}
     if(page.rules){const docs=[{name:'Regras Gerais',url:'https://docs.google.com/document/d/1t1sc1MhtWPk0JshnKp77r7xgGs5CNdW6Ya38fL6viL8/preview'},{name:'Normas e Procedimentos',url:'https://docs.google.com/document/d/1Ab22KKMeZf_mpGNEM2L9RTGLKSuReiIi0PirTZ3ltug/preview'}];const shell=document.createElement('div');shell.className='rules-document-shell';const tabs=document.createElement('div');tabs.className='rules-document-tabs';const wrap=document.createElement('div');wrap.className='rules-document-frame-wrap';const frame=document.createElement('iframe');frame.className='rules-document-frame';frame.title=docs[0].name;frame.loading='lazy';frame.src=docs[0].url;docs.forEach((doc,index)=>{const tab=document.createElement('button');tab.type='button';tab.className='rules-document-tab'+(index===0?' active':'');tab.textContent=doc.name;tab.addEventListener('click',()=>{tabs.querySelectorAll('.rules-document-tab').forEach(item=>item.classList.remove('active'));tab.classList.add('active');frame.title=doc.name;frame.src=doc.url});tabs.append(tab)});wrap.append(frame);shell.append(tabs,wrap);section.append(shell)}
     if(page.action){const row=document.createElement('div');row.className='channel-action-row';const action=document.createElement('button');action.type='button';action.className='channel-action';action.textContent=page.action;action.addEventListener('click',()=>window.open(page.url,'_blank','noopener,noreferrer'));row.append(action);section.append(row)}
-    if(page.note){const note=document.createElement('div');note.className='channel-footnote';note.textContent=page.note;section.append(note)}dashboard.append(heading,underline,section);activeKey=key}
+    if(page.note){const note=document.createElement('div');note.className='channel-footnote';note.textContent=page.note;section.append(note)}dashboard.append(heading,underline,section)}
 
   nav.className='channel-nav';nav.replaceChildren();
   groups.forEach(group=>{const section=document.createElement('section');section.className='channel-category';const toggle=document.createElement('button');toggle.type='button';toggle.className='category-toggle';toggle.setAttribute('aria-expanded','true');const label=document.createElement('span');label.textContent=group.title;const chevron=document.createElement('span');chevron.className='category-chevron';chevron.textContent='▾';toggle.append(label,chevron);const list=document.createElement('div');list.className='channel-list';toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));list.hidden=open});group.channels.forEach(channel=>{const link=document.createElement('a');link.className='channel-link';link.href='#';link.dataset.channel=channel.key;link.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();['inicio','hierarquia','termos','privacidade'].includes(channel.key)?location.assign('/'+channel.key):renderChannel(channel.key)});const icon=document.createElement('span');icon.className='channel-icon';icon.textContent=channel.icon;icon.setAttribute('aria-hidden','true');const name=document.createElement('span');name.textContent=channel.name;link.append(icon,name);list.append(link)});section.append(toggle,list);nav.append(section)});
@@ -223,13 +431,99 @@ app.get("/api/roblox/hierarquia", async (_req, res) => {
       color: section.color,
       roles: section.ranks.slice().sort((a, b) => b - a).map((rank) => {
         const role = roles.find((item) => item.rank === rank);
-        return role || { name: "Cargo não encontrado no grupo", rank, memberCount: 0 };
+        return role || { id: null, name: "Cargo não encontrado no grupo", rank, memberCount: 0 };
       }),
     }));
     res.json({ sections });
   } catch (error) {
     res.status(502).json({ error: error.message || "Não foi possível carregar a hierarquia." });
   }
+});
+
+// Rota para entrega de patentes em lote pelo bot conectado ao grupo Roblox + Log no Discord
+app.post("/api/roblox/patentes/entregar", async (req, res) => {
+  const items = Array.isArray(req.body.items) ? req.body.items : [];
+  const executor = typeof req.body.executor === "string" ? req.body.executor.trim() : "Desconhecido";
+  const reason = typeof req.body.reason === "string" ? req.body.reason.trim() : "Não informado";
+
+  if (items.length === 0 || items.length > 25) {
+    return res.status(400).json({ error: "Envie entre 1 e 25 entregas por vez." });
+  }
+
+  let roles;
+  try {
+    roles = await getGroupRoles();
+  } catch (error) {
+    return res.status(502).json({ error: error.message });
+  }
+
+  const results = [];
+
+  for (const item of items) {
+    const username = typeof item.username === "string" ? item.username.trim().replace(/^@/, "") : "";
+    const targetRoleId = Number(item.roleId);
+    const targetRole = roles.find((r) => r.id === targetRoleId);
+
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+      results.push({ username: username || "inválido", success: false, error: "Nick Roblox inválido." });
+      continue;
+    }
+    if (!targetRole || targetRole.rank <= 0 || targetRole.rank >= 255) {
+      results.push({ username, success: false, error: "Patente selecionada inválida." });
+      continue;
+    }
+
+    try {
+      const user = await getRobloxUser(username);
+      if (!user) {
+        results.push({ username, success: false, error: "Usuário não encontrado no Roblox." });
+        continue;
+      }
+
+      const membership = await getGroupMembership(user.id, user.name);
+      if (!membership.isGroupMember) {
+        results.push({ username: user.name, success: false, error: "Este jogador não está no grupo do Exército Brasileiro." });
+        continue;
+      }
+
+      // A API PATCH /users/{userId} da Roblox substitui automaticamente a patente anterior pela nova
+      await setRobloxGroupRole(user.id, targetRole.id);
+
+      results.push({
+        username: user.name,
+        success: true,
+        oldRole: membership.roleName || "Sem patente",
+        newRole: targetRole.name,
+      });
+    } catch (error) {
+      results.push({ username, success: false, error: error.message || "Erro ao alterar patente." });
+    }
+  }
+
+  // Envia log para o canal do Discord se o bot estiver conectado e LOG_CHANNEL_ID estiver no .env
+  const successful = results.filter((r) => r.success);
+  if (successful.length > 0 && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+    try {
+      const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
+      if (channel && channel.isTextBased()) {
+        const lines = successful.map((s) => `• **${s.username}**: \`${s.oldRole}\` ➔ \`${s.newRole}\``).join("\n");
+        const embed = new EmbedBuilder()
+          .setColor(0x42f59b)
+          .setTitle("✦ Entrega de Patente Realizada")
+          .setDescription(lines)
+          .addFields(
+            { name: "Responsável", value: executor, inline: true },
+            { name: "Motivo", value: reason || "Não informado", inline: true }
+          )
+          .setTimestamp();
+        await channel.send({ embeds: [embed] });
+      }
+    } catch (err) {
+      console.error("Erro ao enviar log de patente no Discord:", err.message);
+    }
+  }
+
+  res.json({ results });
 });
 
 app.post("/api/roblox/bio/iniciar", async (req, res) => {
@@ -390,9 +684,9 @@ app.get("/termos", (_req, res) => {
 app.listen(PORT, () => console.log(`Site disponível em http://localhost:${PORT}`));
 
 if (process.env.DISCORD_TOKEN) {
-  const bot = new Client({ intents: [GatewayIntentBits.Guilds] });
-  bot.once(Events.ClientReady, (client) => console.log(`Bot conectado como ${client.user.tag}`));
-  bot.login(process.env.DISCORD_TOKEN).catch((error) => {
+  discordBot = new Client({ intents: [GatewayIntentBits.Guilds] });
+  discordBot.once(Events.ClientReady, (client) => console.log(`Bot conectado como ${client.user.tag}`));
+  discordBot.login(process.env.DISCORD_TOKEN).catch((error) => {
     console.error("Não foi possível conectar o bot. Confira o token no .env.");
     console.error(error.message);
   });
