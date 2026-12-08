@@ -459,6 +459,22 @@ async function syncDiscordNicknameForLink(robloxUserId, discordUserId) {
   return { updated, nickname, rolesAdded, rolesRemoved, roleRank: membership.roleRank, isGroupMember: membership.isGroupMember };
 }
 
+async function syncLinkedDiscordAccountAfterRankChange(robloxUserId) {
+  if (!databasePool || !discordBot || !discordBot.isReady()) return;
+  try {
+    await requireDatabase();
+    const links = await databasePool.query(
+      "SELECT discord_user_id FROM discord_links WHERE roblox_user_id = $1 LIMIT 1",
+      [String(robloxUserId)]
+    );
+    if (!links.rowCount) return;
+    await syncDiscordNicknameForLink(String(robloxUserId), String(links.rows[0].discord_user_id));
+    console.log("Cargos Discord sincronizados após alteração de patente Roblox: " + robloxUserId);
+  } catch (error) {
+    console.warn("Falha ao sincronizar cargos Discord após alteração de patente:", error.message);
+  }
+}
+
 let nicknameSyncRunning = false;
 async function syncAllLinkedDiscordNicknames() {
   if (nicknameSyncRunning || !discordBot || !discordBot.isReady() || !databasePool) return;
@@ -791,6 +807,7 @@ async function processMemberAction(req, res, action) {
         return res.status(400).json({ error: "Selecione uma patente válida, inferior à atual do militar e à sua própria patente." });
       }
       await setRobloxGroupRole(user.id, targetRole.id);
+    await syncLinkedDiscordAccountAfterRankChange(user.id);
       await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName, newRole: targetRole.name, reason });
       resultMessage = "@" + user.name + " foi rebaixado de " + membership.roleName + " para " + targetRole.name + ".";
     } else if (action === "exilio") {
@@ -1863,6 +1880,7 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
     if (!targetRole || targetRole.rank >= 255) return res.status(400).json({ error: "Não existe uma próxima patente disponível para este militar." });
     if (!req.actorMembership || targetRole.rank >= req.actorMembership.roleRank) return res.status(403).json({ error: "Você só pode entregar patentes inferiores ao seu próprio Rank." });
     await setRobloxGroupRole(user.id, targetRole.id);
+    await syncLinkedDiscordAccountAfterRankChange(user.id);
     await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, reason });
 
     if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
@@ -1912,6 +1930,7 @@ app.post("/api/roblox/patentes/painel", requireAuth, requirePanelPermission, asy
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
     await setRobloxGroupRole(user.id, targetRole.id);
+    await syncLinkedDiscordAccountAfterRankChange(user.id);
     await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, reason });
     if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
@@ -1964,6 +1983,7 @@ app.post("/api/roblox/patentes/revogar", requireAuth, requireRevocationPermissio
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
     await setRobloxGroupRole(user.id, targetRole.id);
+    await syncLinkedDiscordAccountAfterRankChange(user.id);
     await recordRobloxSiteAction(req, user, "ChangeRank", { oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, reason });
     if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
