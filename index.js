@@ -37,7 +37,6 @@ const HIERARCHY_SECTIONS = [
 
 app.use(express.json({ limit: "25kb" }));
 
-// --- UTILITÁRIOS GERAIS E OAUTH ---
 
 function base64Url(buffer) {
   return buffer.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -76,7 +75,6 @@ function createBioCode() {
   return `eb-do-biel-${words[crypto.randomInt(words.length)]}`;
 }
 
-// --- CONSULTAS E AÇÕES API ROBLOX (INCLUINDO BOT DE PATENTES) ---
 
 async function getRobloxUser(username) {
   const response = await fetch("https://users.roblox.com/v1/usernames/users", {
@@ -137,7 +135,6 @@ async function getGroupRoles() {
   return cachedRoles;
 }
 
-// Altera a patente do usuário no grupo Roblox (substituindo automaticamente a anterior)
 async function setRobloxGroupRole(userId, roleId) {
   const cookie = process.env.ROBLOX_BOT_COOKIE;
   if (!cookie) {
@@ -167,7 +164,6 @@ async function setRobloxGroupRole(userId, roleId) {
   }
 }
 
-// --- COMPONENTES DE UI / HTML / CSS ---
 
 const publicNavigationStyles = `<style id="eb-public-navigation-styles">
 .eb-public-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px max(5%,calc((100% - 1120px)/2));border-bottom:1px solid #ffffff18;background:#0b100ecc}
@@ -419,7 +415,6 @@ function legalLayout(title, body) {
   return `<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101713"><title>${title} | Bielzinho</title>${publicNavigationStyles}<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#edf5f0;background:#101713;font:16px Arial,Helvetica,sans-serif}.shell{width:min(860px,calc(100% - 32px));margin:40px auto;padding:32px;border:1px solid #42f59b55;border-radius:20px;background:linear-gradient(135deg,#18251e,#111815);box-shadow:0 24px 80px #0006}.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px;color:#42f59b;font-size:12px;font-weight:900;letter-spacing:2px;text-transform:uppercase}.brand-mark{display:grid;width:42px;height:42px;place-items:center;border:1px solid #42f59b;border-radius:12px;color:#42f59b;font-size:17px;letter-spacing:0}h1{margin:0 0 8px;font-size:38px}h2{margin:28px 0 10px;font-size:20px}.updated{margin:0 0 24px;color:#95a69d;font-size:13px}p,li{color:#c4d0c8;line-height:1.75}a{color:#42f59b}.box{padding:16px;border-left:3px solid #42f59b;border-radius:8px;background:#ffffff08}@media(max-width:600px){.shell{margin:16px auto;padding:22px}h1{font-size:30px}}</style></head><body>${publicNavigation}<main class="shell"><div class="brand"><span class="brand-mark">EB</span><span>Bielzinho · Portal Oficial</span></div>${body}</main>${publicFooter}</body></html>`;
 }
 
-// --- ROTAS DE API ---
 
 app.get("/api/roblox/hierarquia", async (_req, res) => {
   try {
@@ -439,7 +434,6 @@ app.get("/api/roblox/hierarquia", async (_req, res) => {
   }
 });
 
-// Rota para entrega de patentes em lote pelo bot conectado ao grupo Roblox + Log no Discord
 app.post("/api/roblox/patentes/entregar", async (req, res) => {
   const items = Array.isArray(req.body.items) ? req.body.items : [];
   const executor = typeof req.body.executor === "string" ? req.body.executor.trim() : "Desconhecido";
@@ -485,7 +479,6 @@ app.post("/api/roblox/patentes/entregar", async (req, res) => {
         continue;
       }
 
-      // A API PATCH /users/{userId} da Roblox substitui automaticamente a patente anterior pela nova
       await setRobloxGroupRole(user.id, targetRole.id);
 
       results.push({
@@ -563,7 +556,6 @@ app.post("/api/roblox/bio/verificar", async (req, res) => {
   }
 });
 
-// --- ROTAS DE AUTENTICAÇÃO OAUTH ROBLOX ---
 
 app.get("/auth/roblox/iniciar", (req, res) => {
   const config = getOAuthConfig();
@@ -639,7 +631,6 @@ app.get("/auth/roblox/callback", async (req, res) => {
   }
 });
 
-// --- ROTAS DE PÁGINAS ---
 
 app.get("/", (_req, res) => {
   res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Exército Brasileiro</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#eef5f0;background:radial-gradient(ellipse at center,#183328 0%,#101a16 48%,#0b100e 100%);font-family:Arial,Helvetica,sans-serif}header{min-height:76px;padding:0 7%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff18;background:#0b100ecc}.brand{display:flex;align-items:center;gap:12px;color:#f3f7f4;font-size:19px;font-weight:800;letter-spacing:1px}.brand-text span{display:block;margin-top:4px;color:#a4b3aa;font-size:10px;letter-spacing:2px}nav a{color:#b7c5bc;font-size:12px;font-weight:bold;letter-spacing:1px;text-decoration:none}nav a:hover{color:#42f59b}main{min-height:calc(100vh - 76px);padding:32px 20px;display:flex;align-items:center;justify-content:center;text-align:center}.menu{width:min(100%,720px)}.eyebrow{margin-bottom:16px;color:#42f59b;font-size:12px;font-weight:bold;letter-spacing:4px}h1{margin:0;font-size:clamp(38px,8vw,76px);line-height:1;letter-spacing:2px}.subtitle{margin:22px auto 34px;color:#b7c5bc;font-size:17px;line-height:1.6}.buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}.button{display:inline-block;min-width:220px;padding:17px 24px;border:1px solid #42f59b;border-radius:9px;color:#07140d;background:linear-gradient(180deg,#49f5a0,#17bd69);box-shadow:0 8px 24px #18d87535;font-size:16px;font-weight:800;text-decoration:none;cursor:pointer}.button.secondary{color:#eaf5ee;background:#ffffff0a;box-shadow:none}#status{min-height:22px;margin-top:22px;color:#a9b8af;font-size:14px}footer{padding:16px;color:#77877d;font-size:11px;text-align:center}@media(max-width:600px){header{padding:12px 5%}.brand{gap:8px;font-size:14px}.brand-text span{font-size:8px}.button{width:min(100%,320px)}}</style></head><body><header><div class="brand"><div class="brand-text">EB | EXÉRCITO BRASILEIRO<span>COMUNIDADE NO ROBLOX</span></div></div><nav><a href="#acesso">ACESSO</a> &nbsp; <a href="/entrar-roblox">ENTRAR</a> &nbsp; <a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer">DISCORD</a></nav></header><main><section class="menu" id="acesso"><div class="eyebrow">PORTAL OFICIAL</div><h1>EXÉRCITO<br>BRASILEIRO</h1><p class="subtitle">Acesse o portal da comunidade e acompanhe as atividades do grupo.</p><div class="buttons"><a class="button" href="/entrar-roblox">Entrar com Roblox</a><button class="button secondary" type="button" onclick="window.open('https://discord.gg/exercitobielebzinho','_blank','noopener,noreferrer')">Acessar Discord</button></div><p id="status" aria-live="polite"></p></section></main><footer>Portal da comunidade · <a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></footer></body></html>`);
@@ -678,7 +669,6 @@ app.get("/termos", (_req, res) => {
   res.send(legalLayout("Termos de Serviço", `<h1>Termos de Serviço</h1><p class="updated">Última atualização: 7 de dezembro de 2026</p><h2>Sobre o serviço</h2><p>O Bielzinho é um portal da comunidade do Exército Brasileiro no Roblox. Ele permite autenticação por Roblox, consulta à hierarquia pública e acesso às áreas informativas da comunidade.</p><h2>Uso permitido</h2><p>Você deve usar o serviço de forma lícita, respeitar os membros e as regras da comunidade e não tentar interferir no funcionamento do site, burlar controles de acesso ou usar dados de terceiros sem autorização.</p><h2>Conta Roblox</h2><p>Você é responsável pela segurança da sua conta Roblox e pelas ações realizadas nela. O Bielzinho nunca solicitará sua senha e não é responsável por uso indevido das credenciais da Roblox ou por alterações feitas diretamente na plataforma Roblox.</p><h2>Acesso e decisões administrativas</h2><p>Informações e funcionalidades exibidas no portal podem depender da autorização da liderança da comunidade. Páginas informativas não substituem comunicados oficiais, não representam automaticamente ações no grupo e não garantem patente, cargo ou participação.</p><h2>Disponibilidade</h2><p>O serviço pode ser alterado, interrompido ou indisponível por manutenção, falhas de provedores ou mudanças nas APIs da Roblox. Esforços razoáveis serão feitos para manter o portal funcionando, mas não é garantida disponibilidade contínua.</p><h2>Propriedade e conduta</h2><p>Você não poderá copiar ou explorar o serviço para fins fraudulentos. Conteúdo da comunidade deve seguir as regras aplicáveis da Roblox e da organização.</p><h2>Limitação de responsabilidade</h2><p>Dentro dos limites permitidos pela lei, o Bielzinho não se responsabiliza por perdas indiretas decorrentes do uso ou da impossibilidade de uso do serviço, nem por decisões ou políticas aplicadas pela Roblox ou pela liderança da comunidade.</p><h2>Alterações</h2><p>Os termos podem ser atualizados para refletir mudanças no serviço ou na legislação. A versão publicada nesta página será a referência vigente.</p><h2>Contato</h2><p>Em caso de dúvidas, utilize os canais oficiais da administração da comunidade.</p><p><a href="/privacidade">Consultar a Política de Privacidade</a></p>`));
 });
 
-// --- INICIALIZAÇÃO DO SERVIDOR E BOT DISCORD ---
 
 app.listen(PORT, () => console.log(`Site disponível em http://localhost:${PORT}`));
 
