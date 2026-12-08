@@ -2452,7 +2452,17 @@ app.get("/termos", (_req, res) => {
 app.listen(PORT, () => console.log(`Site disponível em http://localhost:${PORT}`));
 
 if (process.env.DISCORD_TOKEN) {
+  console.log("Discord: DISCORD_TOKEN encontrado; iniciando conexão...");
   discordBot = new Client({ intents: [GatewayIntentBits.Guilds] });
+  discordBot.on(Events.Error, (error) => {
+    console.error("Discord: erro do cliente:", error.message);
+  });
+  discordBot.on("shardError", (error) => {
+    console.error("Discord: erro na conexão Gateway:", error.message);
+  });
+  discordBot.on("warn", (message) => {
+    console.warn("Discord:", message);
+  });
   discordBot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
     syncRobloxGroupAudit();
@@ -2460,9 +2470,10 @@ if (process.env.DISCORD_TOKEN) {
     syncAllLinkedDiscordNicknames();
     setInterval(syncAllLinkedDiscordNicknames, 5 * 60 * 1000);
   });
-  discordBot.login(process.env.DISCORD_TOKEN).catch((error) => {
-    console.error("Não foi possível conectar o bot. Confira o token no .env.");
-    console.error(error.message);
+  discordBot.login(process.env.DISCORD_TOKEN).then(() => {
+    console.log("Discord: solicitação de login aceita; aguardando ClientReady.");
+  }).catch((error) => {
+    console.error("Discord: falha no login:", error.message);
   });
 } else {
   console.log("DISCORD_TOKEN não configurado; o site iniciará sem o bot.");
