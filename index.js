@@ -2379,7 +2379,7 @@ app.get("/api/painel/sincronizacao", requireAuth, requireRoleManagerOwner, async
     const robloxRoles = await getGroupRoles();
     const mappingsResult = await databasePool.query("SELECT roblox_role_id, discord_role_ids FROM discord_rank_role_mappings WHERE guild_id = $1", [guildId]);
     const mappings = Object.fromEntries(mappingsResult.rows.map(row => [String(row.roblox_role_id), Array.isArray(row.discord_role_ids) ? row.discord_role_ids.map(String) : []]));
-    const discordRoles = guild.roles.cache.filter(role => isRoleBelowBot(role, botMember)).sort((a, b) => b.position - a.position).map(role => ({ id: role.id, name: role.name, color: role.hexColor }));
+    const discordRoles = guild.roles.cache.filter(role => isRoleBelowBot(role, botMember)).sort((a, b) => b.position - a.position).map(role => ({ id: role.id, name: role.name, color: role.hexColor, position: role.position }));
     res.set("Cache-Control", "no-store");
     res.json({ robloxRoles, discordRoles, mappings, guild: { id: guild.id, name: guild.name } });
   } catch (error) {
