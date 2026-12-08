@@ -27,6 +27,33 @@
 </section>
 <style>
 .role-manager{max-width:1120px;margin:0 auto;color:var(--text,#eef5f0)}.rm-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:20px;padding:22px;border:1px solid #42f59b35;border-radius:16px;background:linear-gradient(120deg,#1a2a20,#121915)}.rm-eyebrow{display:block;color:#58e99d;font-size:10px;font-weight:900;letter-spacing:2px}.rm-header h1{margin:6px 0;font-size:clamp(23px,4vw,31px)}.rm-header p,.rm-section-heading p{margin:0;color:#aab8af;font-size:13px;line-height:1.5}.rm-lock,.rm-count{padding:8px 11px;border:1px solid #42f59b44;border-radius:20px;color:#69eaa5;background:#42f59b0c;font-size:10px;font-weight:800;white-space:nowrap}.rm-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:13px;padding:16px;border:1px solid #ffffff18;border-radius:13px;background:#111a14}.rm-toolbar label,.rm-fields label{display:grid;gap:7px;color:#dce8df;font-size:12px;font-weight:800}.rm-toolbar label{flex:1;min-width:220px}.rm-toolbar select,.rm-fields input:not([type=color]){width:100%;min-height:42px;padding:10px 12px;border:1px solid #3a5142;border-radius:9px;outline:none;color:#f1f6f2;background:#0c120e;font:inherit}.rm-bot-position{display:grid;gap:4px;min-width:150px}.rm-bot-position span{color:#8fa196;font-size:10px}.rm-bot-position strong{font-size:13px}.rm-status{margin:0 0 15px;padding:11px 13px;border:1px solid #ffffff20;border-radius:10px;color:#c5d1c9;background:#0d1510;font-size:12px}.rm-status[data-state=ok]{border-color:#42f59b66;color:#65eaa2}.rm-status[data-state=error]{border-color:#ff777766;color:#ffaaa5}.rm-create,.rm-role-card{padding:19px;border:1px solid #ffffff1c;border-radius:15px;background:#121b15}.rm-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.rm-section-heading h2{margin:5px 0;font-size:19px}.rm-plus{display:grid;place-items:center;width:35px;height:35px;border:1px solid #42f59b44;border-radius:10px;color:#57e99b;font-size:22px}.rm-fields{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:12px;margin-bottom:12px}.rm-fields input[type=color]{width:100%;height:42px;padding:3px;border:1px solid #3a5142;border-radius:9px;background:#0c120e}.rm-button{min-height:40px;padding:9px 14px;border:1px solid transparent;border-radius:9px;font-size:12px;font-weight:900;cursor:pointer}.rm-button:disabled{opacity:.55;cursor:wait}.rm-primary{color:#06140c;background:linear-gradient(120deg,#55f5a2,#18bd6b)}.rm-secondary{border-color:#42f59b66;color:#65eaa2;background:#42f59b0d}.rm-danger{border-color:#ff777766;color:#ffaaa5;background:#ff777711}.rm-permissions{margin:12px 0 15px;border-top:1px solid #ffffff15;padding-top:11px}.rm-permissions summary{color:#a9e8c2;font-size:12px;font-weight:800;cursor:pointer}.rm-permission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:12px}.rm-permission-grid label{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid #ffffff14;border-radius:8px;color:#c8d5cc;font-size:11px}.rm-permission-grid input{accent-color:#42d98b}.rm-list-section{margin-top:25px}.rm-roles{display:grid;gap:12px}.rm-role-card{border-left:4px solid var(--role-color,#42f59b)}.rm-role-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}.rm-role-title{display:flex;align-items:center;gap:10px;min-width:0}.rm-swatch{width:15px;height:15px;flex:0 0 15px;border-radius:50%;background:var(--role-color)}.rm-role-title strong{overflow-wrap:anywhere;font-size:14px}.rm-role-id{color:#829187;font-size:10px}.rm-role-fields{display:grid;grid-template-columns:minmax(0,1fr) 90px 100px;gap:10px}.rm-role-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.rm-empty{padding:24px;border:1px dashed #ffffff2b;border-radius:12px;color:#9aaba0;text-align:center;font-size:13px}.rm-list-section .rm-section-heading{margin-bottom:12px}@media(max-width:650px){.rm-header{align-items:flex-start;flex-direction:column}.rm-toolbar{align-items:stretch}.rm-fields,.rm-role-fields{grid-template-columns:1fr 85px}.rm-role-fields label:first-child{grid-column:1/-1}.rm-role-top{align-items:flex-start;flex-direction:column}}
+
+/* Acabamento institucional militar */
+.role-manager{--rm-gold:#c5a65e;--rm-olive:#778354;color:#f0eee4;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.rm-header{border-color:#c5a65e44;border-radius:17px;background:radial-gradient(ellipse at 90% 0%,#66734738,transparent 45%),linear-gradient(120deg,#293323,#171e17);box-shadow:0 18px 42px #0003}
+.rm-eyebrow{color:#ddc987;letter-spacing:2.4px}
+.rm-header h1{color:#f3f0e5;letter-spacing:-.6px}
+.rm-header p,.rm-section-heading p{color:#b2b9a8}
+.rm-lock,.rm-count{border-color:#c5a65e55;color:#dfcb91;background:#c5a65e10}
+.rm-toolbar,.rm-create,.rm-role-card{border-color:#ffffff18;border-radius:13px;background:linear-gradient(135deg,#20281e,#171e17);box-shadow:0 12px 28px #0002}
+.rm-toolbar select,.rm-fields input:not([type=color]){border-color:#596347;border-radius:9px;color:#f2f0e7;background:#111710}
+.rm-status{border-color:#ffffff1d;border-radius:10px;background:#111710;color:#c5cbb9}
+.rm-status[data-state=ok]{border-color:#9aa86a;color:#d5e0a9}
+.rm-create,.rm-role-card{border-color:#ffffff18}
+.rm-section-heading h2{color:#f0eee4}
+.rm-fields label,.rm-toolbar label{color:#d4d7c8}
+.rm-primary{color:#171a11;background:linear-gradient(120deg,#dfcc91,#b99a55)}
+.rm-secondary{border-color:#c5a65e77;color:#e0ce98;background:#c5a65e12}
+.rm-danger{border-color:#c9786b88;color:#e8aaa0;background:#c9786b12}
+.rm-permissions summary{color:#dfcb91}
+.rm-permission-grid input{accent-color:#bda05d}
+.rm-role-card{border-left-color:var(--role-color,#c5a65e)}
+.rm-swatch{box-shadow:0 0 0 3px #ffffff0a}
+.rm-empty{border-color:#c5a65e44;color:#aeb6a5;background:#ffffff03}
+.rm-button{transition:transform .16s,filter .16s}
+.rm-button:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.rm-button:focus-visible,.rm-toolbar select:focus-visible,.rm-fields input:focus-visible{outline:2px solid #d5bd80;outline-offset:2px}
+@media(max-width:650px){.rm-header{padding:18px}.rm-role-card{padding:15px}}
 </style>
 <script>
 (()=>{
