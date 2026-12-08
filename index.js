@@ -2,7 +2,7 @@ require("dotenv").config();
 
 const crypto = require("crypto");
 const express = require("express");
-const { Client, Events, GatewayIntentBits, EmbedBuilder } = require("discord.js");
+const { Client, Events, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, WebhookClient } = require("discord.js");
 const { Pool } = require("pg");
 
 const app = express();
@@ -48,6 +48,15 @@ async function initializeDatabase() {
       discord_username VARCHAR(100) NOT NULL DEFAULT '',
       linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS discord_webhooks (
+      channel_id VARCHAR(32) PRIMARY KEY,
+      webhook_id VARCHAR(32) NOT NULL UNIQUE,
+      webhook_token TEXT NOT NULL,
+      created_by VARCHAR(32) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
   await databasePool.query(`
@@ -229,6 +238,8 @@ async function requirePatentePermission(req, res, next) {
 const REVOCATION_AUTHORIZED_RANKS = new Set([25, 96, 97, 98, 99, 100, 101, 102, 150, 200, 248, 249, 250, 251, 252, 253, 254, 255]);
 
 const PANEL_AUTHORIZED_RANKS = new Set([150, 200, 253, 254, 255]);
+const WEBHOOK_PANEL_AUTHORIZED_RANKS = new Set([253, 254, 255]);
+const WEBHOOK_TARGET_CHANNEL_ID = "1579845705873236158";
 
 async function requirePanelPermission(req, res, next) {
   try {
@@ -243,6 +254,26 @@ async function requirePanelPermission(req, res, next) {
   }
 }
 
+async function requireWebhookPanelPermission(req, res, next) {
+  try {
+    const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
+    if (!membership.isGroupMember || !WEBHOOK_PANEL_AUTHORIZED_RANKS.has(Number(membership.roleRank))) return res.status(403).send("Acesso negado. Somente os ranks 253, 254 e 255 podem acessar este painel.");
+    req.actorMembership = membership;
+    next();
+  } catch (_error) {
+    return res.status(502).send("Não foi possível validar sua autorização no grupo Roblox.");
+  }
+}
+async function requireWebhookPanelApiPermission(req, res, next) {
+  try {
+    const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
+    if (!membership.isGroupMember || !WEBHOOK_PANEL_AUTHORIZED_RANKS.has(Number(membership.roleRank))) return res.status(403).json({ error: "Somente os ranks 253, 254 e 255 podem usar o painel de Webhooks." });
+    req.actorMembership = membership;
+    next();
+  } catch (_error) {
+    return res.status(502).json({ error: "Não foi possível validar sua autorização no grupo Roblox." });
+  }
+}
 async function requireRevocationPermission(req, res, next) {
   try {
     const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
@@ -1965,6 +1996,62 @@ app.post("/api/roblox/bio/verificar", rateLimit("bio-verificar", 12, 10 * 60 * 1
 });
 
 
+app.get("/api/webhooks/status", requireAuth, requireWebhookPanelApiPermission, async (_req, res) => {
+  try {
+    await requireDatabase();
+    const result = await databasePool.query("SELECT webhook_id FROM discord_webhooks WHERE channel_id = $1", [WEBHOOK_TARGET_CHANNEL_ID]);
+    res.set("Cache-Control", "no-store");
+    res.json({ created: result.rowCount > 0, webhookId: result.rows[0]?.webhook_id || null, channelId: WEBHOOK_TARGET_CHANNEL_ID });
+  } catch (error) { res.status(503).json({ error: error.message || "Não foi possível consultar o webhook." }); }
+});
+app.post("/api/webhooks/criar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-create", 3, 60000), async (req, res) => {
+  try {
+    await requireDatabase();
+    if (!discordBot || !discordBot.isReady()) return res.status(503).json({ error: "O bot Discord está offline." });
+    const existing = await databasePool.query("SELECT webhook_id FROM discord_webhooks WHERE channel_id = $1", [WEBHOOK_TARGET_CHANNEL_ID]);
+    if (existing.rowCount) return res.json({ success: true, alreadyCreated: true, webhookId: existing.rows[0].webhook_id });
+    const channel = await discordBot.channels.fetch(WEBHOOK_TARGET_CHANNEL_ID);
+    if (!channel || !channel.isTextBased() || typeof channel.createWebhook !== "function") return res.status(400).json({ error: "O canal configurado não aceita webhooks." });
+    const webhook = await channel.createWebhook({ name: "Portal Oficial", reason: "Webhook do painel administrativo do portal oficial" });
+    await databasePool.query("INSERT INTO discord_webhooks (channel_id, webhook_id, webhook_token, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT (channel_id) DO UPDATE SET webhook_id = EXCLUDED.webhook_id, webhook_token = EXCLUDED.webhook_token, created_by = EXCLUDED.created_by, created_at = NOW()", [WEBHOOK_TARGET_CHANNEL_ID, webhook.id, webhook.token, String(req.robloxSession.userId)]);
+    res.json({ success: true, webhookId: webhook.id });
+  } catch (error) {
+    console.error("Falha ao criar webhook do painel:", error.message);
+    res.status(502).json({ error: error.message || "Não foi possível criar o webhook. Confira a permissão Gerenciar Webhooks do bot." });
+  }
+});
+app.post("/api/webhooks/enviar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-send", 8, 60000), async (req, res) => {
+  try {
+    await requireDatabase();
+    const title = String(req.body?.title || "").trim(), description = String(req.body?.description || "").trim();
+    const color = String(req.body?.color || "#42f59b").trim();
+    const imageUrl = String(req.body?.imageUrl || "").trim(), thumbnailUrl = String(req.body?.thumbnailUrl || "").trim();
+    if (!title || title.length > 256) return res.status(400).json({ error: "O título é obrigatório e deve ter até 256 caracteres." });
+    if (description.length > 4000) return res.status(400).json({ error: "A descrição deve ter até 4.000 caracteres." });
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
+    for (const url of [imageUrl, thumbnailUrl]) {
+      if (!url) continue;
+      let parsed; try { parsed = new URL(url); } catch (_error) { return res.status(400).json({ error: "Informe URLs válidas para as imagens." }); }
+      if (parsed.protocol !== "https:") return res.status(400).json({ error: "As imagens precisam usar HTTPS." });
+    }
+    const stored = await databasePool.query("SELECT webhook_id, webhook_token FROM discord_webhooks WHERE channel_id = $1", [WEBHOOK_TARGET_CHANNEL_ID]);
+    if (!stored.rowCount) return res.status(409).json({ error: "Crie o webhook antes de enviar o embed." });
+    const embed = new EmbedBuilder().setColor(parseInt(color.slice(1), 16)).setTitle(title);
+    if (description) embed.setDescription(description);
+    if (imageUrl) embed.setImage(imageUrl);
+    if (thumbnailUrl) embed.setThumbnail(thumbnailUrl);
+    embed.setFooter({ text: "Portal Oficial · Exército Brasileiro" }).setTimestamp();
+    const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel("Sincronizar conta").setStyle(ButtonStyle.Link).setURL("https://ebdobiel.onrender.com/inicio"));
+    const webhook = new WebhookClient({ id: stored.rows[0].webhook_id, token: stored.rows[0].webhook_token });
+    await webhook.send({ embeds: [embed], components: [row], allowedMentions: { parse: [] } });
+    webhook.destroy();
+    res.json({ success: true, message: "Embed enviado para o canal de verificação." });
+  } catch (error) {
+    console.error("Falha ao enviar embed pelo webhook:", error.message);
+    res.status(502).json({ error: error.message || "Não foi possível enviar o embed." });
+  }
+});
+
 app.get("/api/discord/vinculo", requireAuth, async (req, res) => {
   try {
     await requireDatabase();
@@ -2326,6 +2413,26 @@ async function loadHierarchy(account){const root=document.getElementById("hierar
 (()=>{const sidebar=document.getElementById("dashboard-sidebar"),toggle=document.getElementById("mobile-menu-toggle"),backdrop=document.getElementById("sidebar-backdrop");if(!sidebar||!toggle||!backdrop)return;const mobile=()=>window.matchMedia("(max-width:760px)").matches;function setOpen(open){if(!mobile())open=false;sidebar.classList.toggle("is-open",open);backdrop.classList.toggle("is-visible",open);toggle.setAttribute("aria-expanded",String(open));toggle.querySelector("span:last-child").textContent=open?"FECHAR":"MENU";document.body.classList.toggle("menu-open",open)}toggle.addEventListener("click",()=>setOpen(!sidebar.classList.contains("is-open")));backdrop.addEventListener("click",()=>setOpen(false));sidebar.querySelectorAll(".side-nav a").forEach(link=>link.addEventListener("click",()=>setOpen(false)));document.addEventListener("keydown",event=>{if(event.key==="Escape")setOpen(false)});window.addEventListener("resize",()=>{if(!mobile())setOpen(false)})})();
 </script>${channelNavigationScript}</body></html>`);
 }
+
+app.get("/painel", requireAuth, requireWebhookPanelPermission, (_req, res) => {
+  const content = `<h1 class="page-title">Painel de Webhooks</h1><div class="underline"></div>
+  <section style="display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);gap:20px;align-items:start">
+  <article class="welcome" style="display:block"><p style="color:#42f59b;font-weight:800;letter-spacing:2px;font-size:11px">ADMINISTRAÇÃO</p><h2 style="margin:0 0 8px">Gerador de embeds</h2><p style="color:#aebbb3;line-height:1.6">Configure a mensagem que será publicada no canal de verificação.</p>
+  <div id="webhook-status" style="margin:14px 0;padding:12px;border:1px solid #ffffff20;border-radius:10px;color:#c5d1c9">Verificando webhook...</div>
+  <button class="home-shortcut" id="create-webhook" type="button" style="cursor:pointer;border:1px solid #42f59b">Criar webhook no canal</button>
+  <form id="webhook-form" style="display:grid;gap:13px;margin-top:22px">
+  <label style="display:grid;gap:7px;font-weight:700">Título do embed<input id="embed-title" maxlength="256" required value="Site Oficial" style="padding:13px;border-radius:10px;border:1px solid #43554a;background:#0b100e;color:#fff"></label>
+  <label style="display:grid;gap:7px;font-weight:700">Descrição<textarea id="embed-description" maxlength="4000" rows="5" style="padding:13px;border-radius:10px;border:1px solid #43554a;background:#0b100e;color:#fff;resize:vertical">Acesse o site oficial do Exército Brasileiro e sincronize sua conta Roblox com o Discord.</textarea></label>
+  <label style="display:grid;gap:7px;font-weight:700">Cor do embed<input id="embed-color" type="color" value="#42f59b" style="width:100%;height:44px;padding:4px;border-radius:10px;border:1px solid #43554a;background:#0b100e"></label>
+  <label style="display:grid;gap:7px;font-weight:700">Imagem (URL HTTPS, opcional)<input id="embed-image" type="url" placeholder="https://..." style="padding:13px;border-radius:10px;border:1px solid #43554a;background:#0b100e;color:#fff"></label>
+  <label style="display:grid;gap:7px;font-weight:700">Miniatura (URL HTTPS, opcional)<input id="embed-thumbnail" type="url" placeholder="https://..." style="padding:13px;border-radius:10px;border:1px solid #43554a;background:#0b100e;color:#fff"></label>
+  <div style="padding:13px;border:1px solid #ffffff20;border-radius:10px"><strong>Botão do embed</strong><p style="margin:7px 0 3px;color:#aebbb3">Sincronizar conta</p><small style="color:#819087">https://ebdobiel.onrender.com/inicio</small></div>
+  <button class="home-shortcut" id="send-embed" type="submit" style="justify-content:center;border:0;cursor:pointer;background:linear-gradient(120deg,#49f5a0,#19bf6b);color:#07140d;font-weight:900">Enviar embed para o Discord</button>
+  </form><p id="webhook-message" role="status" style="min-height:22px;color:#aebbb3"></p></article>
+  <article class="welcome" style="display:block"><p style="color:#42f59b;font-size:11px;font-weight:800;letter-spacing:2px">PRÉ-VISUALIZAÇÃO</p><div id="embed-preview" style="border-left:4px solid #42f59b;border-radius:8px;background:#202329;padding:17px;color:#f2f3f5"><h3 id="preview-title" style="margin:0 0 10px;font-size:18px">Site Oficial</h3><p id="preview-description" style="margin:0;color:#dbdee1;line-height:1.5">Acesse o site oficial do Exército Brasileiro e sincronize sua conta Roblox com o Discord.</p><img id="preview-image" alt="" style="display:none;width:100%;max-height:220px;object-fit:cover;margin-top:14px;border-radius:6px"><div style="margin-top:16px"><span style="display:inline-block;padding:9px 14px;border-radius:5px;background:#5865f2;color:#fff;font-weight:700;font-size:13px">Sincronizar conta</span></div><small style="display:block;margin-top:16px;color:#949ba4">Portal Oficial · Exército Brasileiro</small></div><p style="margin-top:16px;color:#aebbb3;font-size:13px;line-height:1.6">Destino fixo: <strong>1579845705873236158</strong><br>O token do webhook fica armazenado somente no servidor.</p></article></section>
+  <script>(function(){const $=id=>document.getElementById(id),form=$("webhook-form"),status=$("webhook-status"),message=$("webhook-message"),title=$("embed-title"),description=$("embed-description"),color=$("embed-color"),image=$("embed-image"),thumb=$("embed-thumbnail");function preview(){$("preview-title").textContent=title.value||"Sem título";$("preview-description").textContent=description.value;$("embed-preview").style.borderLeftColor=color.value;const img=$("preview-image");if(image.value&&/^https:\\/\\//i.test(image.value)){img.src=image.value;img.style.display="block"}else{img.removeAttribute("src");img.style.display="none"}}[title,description,color,image].forEach(el=>el.addEventListener("input",preview));async function request(url,options){const r=await fetch(url,options||{}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Falha na solicitação.");return d}async function loadStatus(){try{const d=await request("/api/webhooks/status");status.textContent=d.created?"Webhook criado e pronto para uso. ID: "+d.webhookId:"Webhook ainda não criado.";status.style.color=d.created?"#42f59b":"#ffcf80"}catch(e){status.textContent=e.message;status.style.color="#ffaaa5"}}$("create-webhook").addEventListener("click",async()=>{const b=$("create-webhook");b.disabled=true;b.textContent="Criando webhook...";message.textContent="";try{const d=await request("/api/webhooks/criar",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});status.textContent=d.alreadyCreated?"O webhook já estava criado.":"Webhook criado com sucesso!";status.style.color="#42f59b";message.textContent="O webhook está pronto para enviar embeds."}catch(e){message.textContent=e.message;message.style.color="#ffaaa5"}finally{b.disabled=false;b.textContent="Criar webhook no canal"}});form.addEventListener("submit",async e=>{e.preventDefault();const b=$("send-embed");b.disabled=true;b.textContent="Enviando...";message.textContent="";try{const d=await request("/api/webhooks/enviar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title.value,description:description.value,color:color.value,imageUrl:image.value,thumbnailUrl:thumb.value})});message.textContent=d.message;message.style.color="#42f59b"}catch(err){message.textContent=err.message;message.style.color="#ffaaa5"}finally{b.disabled=false;b.textContent="Enviar embed para o Discord"}});loadStatus();preview()})();</script>`;
+  renderDashboard(res, content, "Painel de Webhooks");
+});
 
 app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="home-layout"><article class="welcome home-profile"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt="Avatar do jogador"></div><div class="home-profile-info"><span class="home-profile-label">PERFIL DO PERSONAGEM</span><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><article class="welcome" style="display:block;min-height:0"><div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap"><div><h2 style="margin:0 0 7px">Vinculação do Discord</h2><p id="discord-link-status">Verificando vínculo...</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="home-shortcut" id="discord-link-button" href="/auth/discord/iniciar" style="min-width:190px;justify-content:center">Vincular Discord</a><button class="home-shortcut" id="discord-sync-button" type="button" style="min-width:190px;justify-content:center;display:none;border:0;cursor:pointer">Sincronizar patente</button></div></div></article><div class="home-content"><nav class="home-shortcuts" aria-label="Acessos rápidos"><a class="home-shortcut" href="/regras"><span class="shortcut-icon">☷</span><span><strong>Regras</strong><small>Consulte as normas do Exército</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/discord"><span class="shortcut-icon">◉</span><span><strong>Discord</strong><small>Acesse a comunidade oficial</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/hierarquia"><span class="shortcut-icon">♧</span><span><strong>Hierarquia</strong><small>Consulte as patentes do grupo</small></span><span class="shortcut-arrow">›</span></a></nav><nav class="home-legal-links" aria-label="Informações legais"><a class="home-legal-card" href="/termos"><span class="legal-card-icon">§</span><span><strong>Termos de Serviço</strong><small>Leia as condições de uso do portal</small></span><span class="shortcut-arrow">›</span></a><a class="home-legal-card" href="/privacidade"><span class="legal-card-icon">◇</span><span><strong>Política de Privacidade</strong><small>Saiba como os dados são tratados</small></span><span class="shortcut-arrow">›</span></a></nav></div></section>`, "Início"));
 
