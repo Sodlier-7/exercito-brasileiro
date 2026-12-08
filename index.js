@@ -1298,6 +1298,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         option.textContent=role.name;
         roleSelect.append(option);
       });
+      if(action==='punicao'&&roleSelect.options.length>1)roleSelect.selectedIndex=1;
       if(roleSelect.options.length===1){
         const empty=document.createElement('option');
         empty.disabled=true;
