@@ -133,6 +133,20 @@ input::placeholder,textarea::placeholder{color:#7f8b79!important}
  .rm-fields,.rm-role-fields{grid-template-columns:minmax(0,1fr) 82px!important}
  .rm-role-fields label:first-child{grid-column:1/-1}
 }
+
+body:has(.menu)>header{position:relative;z-index:2;min-height:76px;padding:12px max(5%,calc((100% - 1120px)/2));border-bottom:1px solid #a3b18a2a!important;background:#111811ed!important;backdrop-filter:blur(16px)}
+body:has(.menu)>header .brand{color:#f0f1e8!important;letter-spacing:1.2px}
+body:has(.menu)>header .brand:before{content:"EB";display:grid;place-items:center;width:38px;height:38px;margin-right:12px;border:1px solid #c7a86a88;border-radius:10px;color:var(--eb-gold);background:linear-gradient(145deg,#34412d,#1a241b);font-size:13px;font-weight:950}
+body:has(.menu)>header nav a{color:#c2c9b9!important;font-size:11px!important;letter-spacing:.7px}
+body:has(.menu)>header nav a:hover{color:var(--eb-gold)!important}
+body:has(.menu) main{padding:clamp(24px,6vw,70px) 20px!important}
+.menu{position:relative;width:min(100%,850px)!important;padding:clamp(30px,6vw,64px)!important;overflow:hidden;border:1px solid #a3b18a3b;border-radius:20px;background:radial-gradient(ellipse at 100% 0%,#c7a86a12,transparent 42%),linear-gradient(145deg,#1c281d,#111811)!important;box-shadow:0 28px 90px #0007}
+.menu:before{content:"";position:absolute;top:0;left:0;width:100%;height:3px;background:linear-gradient(90deg,transparent,var(--eb-gold),var(--eb-olive),transparent)}
+.menu .eyebrow{color:var(--eb-gold)!important;letter-spacing:3px!important}
+.menu h1{color:#f1f2e9!important;font-weight:950;letter-spacing:2.5px!important;text-shadow:0 8px 35px #0008}
+.menu .subtitle{max-width:620px;color:#b8c1ae!important;line-height:1.8}
+body:has(.menu)>footer{border-top:1px solid #a3b18a20;background:#0d130e;color:#899482}
+body:has(.menu)>footer a{color:#c1cba8}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>`;
 
