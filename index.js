@@ -3,7 +3,7 @@ require("dotenv").config();
 const crypto = require("crypto");
 const fs = require("fs");
 const express = require("express");
-const { Client, Events, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, WebhookClient } = require("discord.js");
+const { Client, Events, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, WebhookClient, PermissionsBitField } = require("discord.js");
 const { Pool } = require("pg");
 
 const app = express();
@@ -285,6 +285,88 @@ async function requireRevocationPermission(req, res, next) {
   } catch (_error) {
     return res.status(502).json({ error: "Não foi possível validar sua autorização para revogar patentes." });
   }
+}
+
+const ROLE_MANAGER_OWNER_USERNAME = "luis12e3672";
+let roleManagerOwnerIdCache = "";
+let roleManagerOwnerIdCacheExpiresAt = 0;
+
+async function requireRoleManagerOwner(req, res, next) {
+  try {
+    if (!req.robloxSession || !/^\d+$/.test(String(req.robloxSession.userId || ""))) {
+      return res.status(401).json({ error: "Entre com sua conta Roblox para continuar." });
+    }
+    if (!roleManagerOwnerIdCache || roleManagerOwnerIdCacheExpiresAt <= Date.now()) {
+      const response = await fetch("https://users.roblox.com/v1/usernames/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usernames: [ROLE_MANAGER_OWNER_USERNAME], excludeBannedUsers: true }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error("Não foi possível validar a conta autorizada na Roblox.");
+      const result = await response.json();
+      const owner = (result.data || []).find(user =>
+        String(user.name || "").toLowerCase() === ROLE_MANAGER_OWNER_USERNAME.toLowerCase()
+      );
+      if (!owner || !/^\d+$/.test(String(owner.id || ""))) throw new Error("A conta autorizada não foi encontrada na Roblox.");
+      roleManagerOwnerIdCache = String(owner.id);
+      roleManagerOwnerIdCacheExpiresAt = Date.now() + 30 * 60 * 1000;
+    }
+    if (String(req.robloxSession.userId) !== roleManagerOwnerIdCache) {
+      return res.status(403).json({ error: "Acesso negado. O gerenciador é exclusivo da conta Roblox " + ROLE_MANAGER_OWNER_USERNAME + "." });
+    }
+    next();
+  } catch (error) {
+    return res.status(503).json({ error: error.message || "Não foi possível validar o acesso ao gerenciador." });
+  }
+}
+
+const ROLE_MANAGER_PERMISSION_OPTIONS = [
+  ["ViewChannel", "Ver canais"],
+  ["SendMessages", "Enviar mensagens"],
+  ["ReadMessageHistory", "Ler histórico de mensagens"],
+  ["EmbedLinks", "Inserir links"],
+  ["AttachFiles", "Anexar arquivos"],
+  ["AddReactions", "Adicionar reações"],
+  ["UseExternalEmojis", "Usar emojis externos"],
+  ["ManageMessages", "Gerenciar mensagens"],
+  ["CreateInstantInvite", "Criar convites"],
+  ["Connect", "Conectar em canais de voz"],
+  ["Speak", "Falar em canais de voz"],
+  ["MuteMembers", "Silenciar membros"],
+  ["DeafenMembers", "Ensurdecer membros"],
+  ["MoveMembers", "Mover membros"],
+  ["UseVAD", "Detecção de voz"],
+  ["ChangeNickname", "Alterar próprio apelido"],
+  ["ManageNicknames", "Gerenciar apelidos"],
+  ["KickMembers", "Expulsar membros"],
+  ["BanMembers", "Banir membros"],
+  ["ModerateMembers", "Moderar membros"]
+];
+const ROLE_MANAGER_ALLOWED_PERMISSION_FLAGS = new Set(ROLE_MANAGER_PERMISSION_OPTIONS.map(([key]) => key));
+
+async function getManageableDiscordGuild(guildId) {
+  if (!discordBot || !discordBot.isReady()) throw new Error("O bot Discord está offline.");
+  if (!/^\d{17,20}$/.test(String(guildId || ""))) throw new Error("Selecione um servidor Discord válido.");
+  const guild = await discordBot.guilds.fetch(String(guildId));
+  await guild.roles.fetch();
+  const botMember = guild.members.me || await guild.members.fetchMe();
+  if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+    throw new Error("O bot precisa da permissão Gerenciar Cargos neste servidor.");
+  }
+  return { guild, botMember };
+}
+
+function getRoleManagerPermissions(input) {
+  const selected = Array.isArray(input) ? input : [];
+  const flags = selected
+    .filter(key => typeof key === "string" && ROLE_MANAGER_ALLOWED_PERMISSION_FLAGS.has(key))
+    .map(key => PermissionsBitField.Flags[key]);
+  return new PermissionsBitField(flags);
+}
+
+function isRoleBelowBot(role, botMember) {
+  return Boolean(role && role.id !== role.guild.id && !role.managed && role.position < botMember.roles.highest.position);
 }
 
 function rateLimit(key, limit, windowMs) {
@@ -2134,91 +2216,111 @@ function getHttpsUrl(value, label) {
   if (parsed.protocol !== "https:") throw new Error("A URL de " + label + " precisa usar HTTPS.");
   return parsed.href;
 }
-app.get("/api/webhooks/status", requireAuth, requireWebhookPanelApiPermission, async (req, res) => {
+app.get("/api/painel/cargos/servidores", requireAuth, requireRoleManagerOwner, async (_req, res) => {
   try {
-    await requireDatabase();
-    const channelId = getWebhookChannelId(req.query.channelId);
-    if (!channelId) return res.status(400).json({ error: "Informe um ID de canal Discord válido." });
-    const result = await databasePool.query("SELECT webhook_id FROM discord_webhooks WHERE channel_id = $1", [channelId]);
-    res.set("Cache-Control", "no-store");
-    res.json({ created: result.rowCount > 0, webhookId: result.rows[0]?.webhook_id || null, channelId });
-  } catch (error) { res.status(503).json({ error: error.message || "Não foi possível consultar o webhook." }); }
-});
-app.post("/api/webhooks/criar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-create", 5, 60000), async (req, res) => {
-  try {
-    await requireDatabase();
     if (!discordBot || !discordBot.isReady()) return res.status(503).json({ error: "O bot Discord está offline." });
-    const channelId = getWebhookChannelId(req.body?.channelId);
-    const webhookName = String(req.body?.webhookName || "Portal Oficial").trim().slice(0, 80) || "Portal Oficial";
-    if (!channelId) return res.status(400).json({ error: "Informe um ID de canal Discord válido." });
-    const existing = await databasePool.query("SELECT webhook_id, webhook_token FROM discord_webhooks WHERE channel_id = $1", [channelId]);
-    if (existing.rowCount) {
+    const servers = [];
+    for (const cachedGuild of discordBot.guilds.cache.values()) {
       try {
-        const currentWebhook = await discordBot.fetchWebhook(existing.rows[0].webhook_id, existing.rows[0].webhook_token);
-        await currentWebhook.edit({ name: webhookName, reason: "Atualização pelo painel administrativo" });
-        return res.json({ success: true, alreadyCreated: true, webhookId: existing.rows[0].webhook_id });
-      } catch (_error) {
-        await databasePool.query("DELETE FROM discord_webhooks WHERE channel_id = $1", [channelId]);
-      }
+        const { guild, botMember } = await getManageableDiscordGuild(cachedGuild.id);
+        servers.push({ id: guild.id, name: guild.name, botRole: botMember.roles.highest.name });
+      } catch (_error) {}
     }
-    const channel = await discordBot.channels.fetch(channelId);
-    if (!channel || !channel.isTextBased() || typeof channel.createWebhook !== "function") return res.status(400).json({ error: "O canal informado não aceita webhooks. Confira se o ID está correto." });
-    const webhook = await channel.createWebhook({ name: webhookName, reason: "Webhook criado pelo painel administrativo do portal oficial" });
-    await databasePool.query("INSERT INTO discord_webhooks (channel_id, webhook_id, webhook_token, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT (channel_id) DO UPDATE SET webhook_id = EXCLUDED.webhook_id, webhook_token = EXCLUDED.webhook_token, created_by = EXCLUDED.created_by, created_at = NOW()", [channelId, webhook.id, webhook.token, String(req.robloxSession.userId)]);
-    res.json({ success: true, webhookId: webhook.id, channelId });
+    res.set("Cache-Control", "no-store");
+    res.json({ servers });
   } catch (error) {
-    console.error("Falha ao criar webhook do painel:", error.message);
-    res.status(502).json({ error: error.message || "Não foi possível criar o webhook. Confira a permissão Gerenciar Webhooks do bot." });
+    res.status(502).json({ error: error.message || "Não foi possível carregar os servidores." });
   }
 });
-app.post("/api/webhooks/enviar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-send", 10, 60000), async (req, res) => {
-  let webhook;
+
+app.get("/api/painel/cargos", requireAuth, requireRoleManagerOwner, async (req, res) => {
   try {
-    await requireDatabase();
-    const channelId = getWebhookChannelId(req.body?.channelId);
-    const title = String(req.body?.title || "").trim();
-    const description = String(req.body?.description || "").trim();
-    const color = String(req.body?.color || "#42f59b").trim();
-    const webhookName = String(req.body?.webhookName || "Portal Oficial").trim().slice(0, 80) || "Portal Oficial";
-    const author = String(req.body?.author || "").trim().slice(0, 256);
-    const footer = String(req.body?.footer || "").trim().slice(0, 2048);
-    if (!channelId) return res.status(400).json({ error: "Informe um ID de canal Discord válido." });
-    if (!title || title.length > 256) return res.status(400).json({ error: "O título é obrigatório e deve ter até 256 caracteres." });
-    if (description.length > 4000) return res.status(400).json({ error: "A descrição deve ter até 4.000 caracteres." });
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
-    let avatarUrl, imageUrl, thumbnailUrl, authorIconUrl, footerIconUrl;
-    try {
-      avatarUrl = getHttpsUrl(req.body?.avatarUrl, "foto de perfil");
-      imageUrl = getHttpsUrl(req.body?.imageUrl, "imagem principal");
-      thumbnailUrl = getHttpsUrl(req.body?.thumbnailUrl, "miniatura");
-      authorIconUrl = getHttpsUrl(req.body?.authorIconUrl, "ícone do autor");
-      footerIconUrl = getHttpsUrl(req.body?.footerIconUrl, "ícone do rodapé");
-    } catch (error) { return res.status(400).json({ error: error.message }); }
-    const stored = await databasePool.query("SELECT webhook_id, webhook_token FROM discord_webhooks WHERE channel_id = $1", [channelId]);
-    if (!stored.rowCount) return res.status(409).json({ error: "Crie o webhook para este canal antes de enviar." });
-    const embed = new EmbedBuilder().setColor(parseInt(color.slice(1), 16)).setTitle(title);
-    if (description) embed.setDescription(description);
-    if (imageUrl) embed.setImage(imageUrl);
-    if (thumbnailUrl) embed.setThumbnail(thumbnailUrl);
-    if (author) embed.setAuthor({ name: author, ...(authorIconUrl ? { iconURL: authorIconUrl } : {}) });
-    if (footer) embed.setFooter({ text: footer, ...(footerIconUrl ? { iconURL: footerIconUrl } : {}) });
-    else embed.setFooter({ text: "Portal Oficial · Exército Brasileiro" });
-    embed.setTimestamp();
-    const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel("Sincronizar conta").setStyle(ButtonStyle.Link).setURL("https://ebdobiel.onrender.com/inicio"));
-    webhook = new WebhookClient({ id: stored.rows[0].webhook_id, token: stored.rows[0].webhook_token });
-    await webhook.send({
-      username: webhookName,
-      ...(avatarUrl ? { avatarURL: avatarUrl } : {}),
-      embeds: [embed],
-      components: [row],
-      allowedMentions: { parse: [] }
+    const { guild, botMember } = await getManageableDiscordGuild(req.query.guildId);
+    const roles = guild.roles.cache
+      .filter(role => isRoleBelowBot(role, botMember))
+      .sort((a, b) => b.position - a.position)
+      .map(role => ({
+        id: role.id,
+        name: role.name,
+        color: role.hexColor,
+        position: role.position,
+        permissions: ROLE_MANAGER_PERMISSION_OPTIONS
+          .filter(([key]) => role.permissions.has(PermissionsBitField.Flags[key]))
+          .map(([key]) => key)
+      }));
+    res.set("Cache-Control", "no-store");
+    res.json({
+      guild: { id: guild.id, name: guild.name },
+      botRole: botMember.roles.highest.name,
+      maxPosition: Math.max(1, botMember.roles.highest.position - 1),
+      permissionOptions: ROLE_MANAGER_PERMISSION_OPTIONS.map(([key, label]) => ({ key, label })),
+      roles
     });
-    res.json({ success: true, message: "Embed enviado para o canal " + channelId + "." });
   } catch (error) {
-    console.error("Falha ao enviar embed pelo webhook:", error.message);
-    res.status(502).json({ error: error.message || "Não foi possível enviar o embed." });
-  } finally {
-    if (webhook) webhook.destroy();
+    res.status(400).json({ error: error.message || "Não foi possível carregar os cargos." });
+  }
+});
+
+app.post("/api/painel/cargos", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-create", 15, 60000), async (req, res) => {
+  try {
+    const { guild, botMember } = await getManageableDiscordGuild(req.body?.guildId);
+    const name = String(req.body?.name || "").trim();
+    const color = String(req.body?.color || "#000000");
+    if (!name || name.length > 100) return res.status(400).json({ error: "O nome deve ter entre 1 e 100 caracteres." });
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
+    const role = await guild.roles.create({
+      name,
+      color,
+      permissions: getRoleManagerPermissions(req.body?.permissions),
+      reason: "Cargo criado pelo gerenciador exclusivo do portal Roblox"
+    });
+    if (role.position >= botMember.roles.highest.position) {
+      await role.setPosition(Math.max(1, botMember.roles.highest.position - 1));
+    }
+    res.json({ success: true, role: { id: role.id, name: role.name } });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível criar o cargo." });
+  }
+});
+
+app.patch("/api/painel/cargos/:roleId", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-edit", 30, 60000), async (req, res) => {
+  try {
+    const { guild, botMember } = await getManageableDiscordGuild(req.body?.guildId);
+    const role = await guild.roles.fetch(String(req.params.roleId));
+    if (!isRoleBelowBot(role, botMember)) return res.status(403).json({ error: "O bot só pode editar cargos que estejam abaixo do seu cargo mais alto." });
+    const name = String(req.body?.name || "").trim();
+    const color = String(req.body?.color || "#000000");
+    if (!name || name.length > 100) return res.status(400).json({ error: "O nome deve ter entre 1 e 100 caracteres." });
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
+    await role.edit({
+      name,
+      color,
+      permissions: getRoleManagerPermissions(req.body?.permissions),
+      reason: "Cargo atualizado pelo gerenciador exclusivo do portal Roblox"
+    });
+    if (req.body?.position !== undefined) {
+      const position = Number(req.body.position);
+      const maximum = Math.max(1, botMember.roles.highest.position - 1);
+      if (!Number.isInteger(position) || position < 1 || position > maximum) {
+        return res.status(400).json({ error: "A posição precisa ficar abaixo do cargo mais alto do bot." });
+      }
+      await role.setPosition(position);
+    }
+    res.json({ success: true });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível atualizar o cargo." });
+  }
+});
+
+app.delete("/api/painel/cargos/:roleId", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-delete", 10, 60000), async (req, res) => {
+  try {
+    const { guild, botMember } = await getManageableDiscordGuild(req.query.guildId);
+    const role = await guild.roles.fetch(String(req.params.roleId));
+    if (!isRoleBelowBot(role, botMember)) return res.status(403).json({ error: "O bot só pode excluir cargos que estejam abaixo do seu cargo mais alto." });
+    await role.delete("Cargo excluído pelo gerenciador exclusivo do portal Roblox");
+    res.json({ success: true });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível excluir o cargo." });
   }
 });
 
@@ -2584,7 +2686,7 @@ async function loadHierarchy(account){const root=document.getElementById("hierar
 </script>${channelNavigationScript}</body></html>`);
 }
 
-app.get("/painel", requireAuth, requireWebhookPanelPermission, (_req, res) => {
+app.get("/painel", requireAuth, requireRoleManagerOwner, (_req, res) => {
   const content = fs.readFileSync(require("path").join(__dirname, "painel.html"), "utf8");
   renderDashboard(res, content, "Painel");
 });
