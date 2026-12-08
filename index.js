@@ -382,11 +382,9 @@ const DISCORD_ROLE_IDS_BY_ROBLOX_ROLE = {
   "[SCmdt] Subcomandante - ExBr": ["1574911109532614776", "1574911661884575874", "1574933528041357342", "1574933583775142059", "1575201347664478319"],
   "[Cmdt] Comandante - ExBr": ["1574911109532614776", "1574911227182845982", "1574933528041357342", "1574933583775142059", "1575201347664478319"]
 };
-const SPECIAL_COMMAND_ROLE_ID = "1578523679455838361";
-const DISCORD_MANAGED_ROLE_IDS = new Set([
-  ...Object.values(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).flat(),
-  SPECIAL_COMMAND_ROLE_ID
-]);
+const DISCORD_MANAGED_ROLE_IDS = new Set(
+  Object.values(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).flat()
+);
 async function getDiscordRolesForRobloxMembership(membership) {
   if (!membership.isGroupMember) return { desired: [], managed: new Set(DISCORD_MANAGED_ROLE_IDS) };
   const currentRoleName = String(membership.roleName || "").trim();
@@ -395,7 +393,6 @@ async function getDiscordRolesForRobloxMembership(membership) {
     name.toLocaleLowerCase("pt-BR") === normalizedRoleName
   );
   const desiredRoleIds = roleEntry ? [...roleEntry[1]] : ["1574933528041357342"];
-  if ([253, 254, 255].includes(Number(membership.roleRank))) desiredRoleIds.push(SPECIAL_COMMAND_ROLE_ID);
   return { desired: [...new Set(desiredRoleIds)], managed: new Set(DISCORD_MANAGED_ROLE_IDS) };
 }
 async function syncDiscordRolesForMember(guild, discordUserId, membership) {
