@@ -313,6 +313,10 @@ async function banRobloxGroupMember(userId) {
 async function processMemberAction(req, res, action) {
   const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
   const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
+  const selectedUserId = req.body.userId === undefined || req.body.userId === null || req.body.userId === "" ? "" : String(req.body.userId);
+  if (selectedUserId && !/^[0-9]{1,20}$/.test(selectedUserId)) {
+    return res.status(400).json({ error: "Seleção de jogador inválida. Pesquise e selecione o membro novamente." });
+  }
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
     return res.status(400).json({ error: "Informe um nick Roblox válido." });
   }
@@ -810,11 +814,99 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     usernameLabel.textContent='Nick no Roblox';
     const usernameInput=document.createElement('input');
     usernameInput.className='deliver-input';
-    usernameInput.placeholder='Ex: Soldado_Biel';
+    usernameInput.placeholder='Digite parte do nick para pesquisar...';
     usernameInput.maxLength=20;
+    usernameInput.autocomplete='off';
     usernameWrap.append(usernameLabel,usernameInput);
     panel.append(usernameWrap);
+    const memberInfo=document.createElement('div');
+    memberInfo.className='deliver-results';
+    panel.append(memberInfo);
+    let selectedMember=null;
+    const suggestions=document.createElement('div');
+    suggestions.style.cssText='display:grid;gap:5px;margin-top:4px;position:relative;z-index:20';
+    usernameWrap.append(suggestions);
+    let searchTimer=null;
+    let searchSequence=0;
+    usernameInput.addEventListener('input',()=>{
+      selectedMember=null;
+      memberInfo.replaceChildren();
+      delete usernameInput.dataset.robloxUserId;
+      const query=usernameInput.value.trim().replace(/^@/,'');
+      const sequence=++searchSequence;
+      if(searchTimer)clearTimeout(searchTimer);
+      suggestions.replaceChildren();
+      if(query.length<2)return;
+      const loading=document.createElement('div');
+      loading.className='deliver-result-item';
+      loading.textContent='Pesquisando membros do grupo...';
+      suggestions.append(loading);
+      searchTimer=setTimeout(async()=>{
+        try{
+          const response=await fetch('/api/roblox/membros/buscar?q='+encodeURIComponent(query),{headers:{Accept:'application/json'}});
+          const data=await response.json();
+          if(sequence!==searchSequence)return;
+          suggestions.replaceChildren();
+          if(!response.ok)throw new Error(data.error||'Não foi possível pesquisar membros.');
+          if(!Array.isArray(data.members)||!data.members.length){
+            const empty=document.createElement('div');
+            empty.className='deliver-result-item';
+            empty.textContent='Nenhum membro encontrado no grupo.';
+            suggestions.append(empty);
+            return;
+          }
+          data.members.forEach(member=>{
+            const option=document.createElement('button');
+            option.type='button';
+            option.className='deliver-result-item';
+            option.style.cssText='text-align:left;width:100%;border:1px solid #ffffff20;background:#101a14;color:#f2f7f4;cursor:pointer';
+            option.textContent=member.username+(member.displayName&&member.displayName!==member.username?' · '+member.displayName:'')+(member.roleName?' · '+member.roleName:'');
+            option.addEventListener('click',()=>{
+              selectedMember=member;
+              usernameInput.value=member.username;
+              usernameInput.dataset.robloxUserId=String(member.userId);
+              suggestions.replaceChildren();
+              memberInfo.replaceChildren();
+              const info=document.createElement('div');
+              info.className='deliver-result-item ok';
+              info.textContent='Membro selecionado: '+member.username+' · Patente atual: '+(member.roleName||'Não informada')+' (Rank '+member.roleRank+').';
+              memberInfo.append(info);
+              if(roleSelect)populateLowerRanks(member.roleRank);
+            });
+            suggestions.append(option);
+          });
+        }catch(error){
+          if(sequence!==searchSequence)return;
+          suggestions.replaceChildren();
+          const failed=document.createElement('div');
+          failed.className='deliver-result-item err';
+          failed.textContent=error.message;
+          suggestions.append(failed);
+        }
+      },280);
+    });
     let roleSelect=null;
+    let availableRoles=[];
+    function populateLowerRanks(currentRank){
+      if(!roleSelect)return;
+      roleSelect.replaceChildren();
+      const first=document.createElement('option');
+      first.value='';
+      first.textContent='Selecione a patente...';
+      roleSelect.append(first);
+      availableRoles.filter(role=>role.rank>0&&role.rank<Number(currentRank)).forEach(role=>{
+        const option=document.createElement('option');
+        option.value=String(role.id);
+        option.textContent=role.name;
+        roleSelect.append(option);
+      });
+      if(roleSelect.options.length===1){
+        const empty=document.createElement('option');
+        empty.disabled=true;
+        empty.textContent='Não há patentes inferiores disponíveis';
+        roleSelect.append(empty);
+      }
+    }
     if(action==='rebaixar'){
       const roleWrap=document.createElement('div');
       roleWrap.className='deliver-field';
@@ -836,14 +928,8 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         first.value='';
         first.textContent='Selecione a patente...';
         roleSelect.append(first);
-        (data.sections||[]).forEach(sec=>(sec.roles||[]).forEach(role=>{
-          if(role.id&&role.rank>0&&role.rank<255){
-            const option=document.createElement('option');
-            option.value=String(role.id);
-            option.textContent=role.name;
-            roleSelect.append(option);
-          }
-        }));
+        availableRoles=(data.sections||[]).flatMap(sec=>sec.roles||[]).filter(role=>role.id&&role.rank>0&&role.rank<255);
+        if(selectedMember)populateLowerRanks(selectedMember.roleRank);
       }catch(_error){
         roleSelect.replaceChildren();
         const option=document.createElement('option');
@@ -875,10 +961,11 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     submit.addEventListener('click',async()=>{
       result.replaceChildren();
       const username=usernameInput.value.trim().replace(/^@/,'');
-      if(!username||(roleSelect&&!roleSelect.value)){
+      const selectedUserId=usernameInput.dataset.robloxUserId||'';
+      if(!username||!selectedUserId||(roleSelect&&!roleSelect.value)){
         const error=document.createElement('div');
         error.className='deliver-result-item err';
-        error.textContent='Preencha o nick e selecione a patente, quando solicitado.';
+        error.textContent='Pesquise e selecione um membro da lista'+(roleSelect?' e escolha a patente inferior.':'.');
         result.append(error);
         return;
       }
@@ -887,7 +974,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       submit.disabled=true;
       submit.textContent='Processando...';
       try{
-        const payload={username,reason:reasonInput.value.trim()};
+        const payload={username,userId:selectedUserId,reason:reasonInput.value.trim()};
         if(roleSelect)payload.roleId=Number(roleSelect.value);
         const response=await fetch('/api/roblox/'+(action==='rebaixar'?'patentes/rebaixar':action==='exilio'?'membros/exilar':'membros/banir'),{
           method:'POST',
@@ -901,6 +988,11 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         ok.textContent='✓ '+data.message;
         result.append(ok);
         usernameInput.value='';
+        delete usernameInput.dataset.robloxUserId;
+        selectedMember=null;
+        memberInfo.replaceChildren();
+        suggestions.replaceChildren();
+        if(roleSelect)populateLowerRanks(0);
         reasonInput.value='';
       }catch(error){
         const err=document.createElement('div');
