@@ -469,18 +469,27 @@ const DISCORD_MANAGED_ROLE_IDS = new Set([
   ...Object.values(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).flat(),
   SPECIAL_COMMAND_ROLE_ID
 ]);
-function getDiscordRolesForRobloxMembership(membership) {
+function getDiscordRolesForRobloxMembership(membership, guild) {
   if (!membership.isGroupMember) return [];
-  const currentRoleName = String(membership.roleName || "").trim().toLocaleLowerCase("pt-BR");
-  const roleEntry = Object.entries(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).find(([name]) => name.toLocaleLowerCase("pt-BR") === currentRoleName);
+  const currentRoleName = String(membership.roleName || "").trim();
+  const normalizedRoleName = currentRoleName.toLocaleLowerCase("pt-BR");
+  const roleEntry = Object.entries(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).find(([name]) =>
+    name.toLocaleLowerCase("pt-BR") === normalizedRoleName
+  );
   const desiredRoleIds = roleEntry ? [...roleEntry[1]] : ["1574933528041357342"];
+  if (guild && currentRoleName) {
+    const matchingDiscordRole = guild.roles.cache.find(role =>
+      !role.managed && role.name.trim().toLocaleLowerCase("pt-BR") === normalizedRoleName
+    );
+    if (matchingDiscordRole) desiredRoleIds.push(matchingDiscordRole.id);
+  }
   if ([253, 254, 255].includes(Number(membership.roleRank))) {
     desiredRoleIds.push(SPECIAL_COMMAND_ROLE_ID);
   }
   return [...new Set(desiredRoleIds)];
 }
 async function syncDiscordRolesForMember(guild, discordUserId, membership) {
-  const desiredRoleIds = new Set(getDiscordRolesForRobloxMembership(membership));
+  const desiredRoleIds = new Set(getDiscordRolesForRobloxMembership(membership, guild));
   const botMember = guild.members.me || await guild.members.fetchMe();
   let added = 0;
   let removed = 0;
