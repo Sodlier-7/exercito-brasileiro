@@ -398,33 +398,53 @@ function auditText(value) {
 function buildRobloxAuditEmbed(entry) {
   const action = String(entry.actionType || entry.action || "Atividade");
   const labels = {
-    ChangeRank: "Alteração de patente", JoinGroup: "Entrada no grupo",
-    LeaveGroup: "Saída do grupo", RemoveMember: "Remoção de membro",
-    BanMember: "Banimento de membro", UnbanMember: "Remoção de banimento",
-    AssignRole: "Cargo atribuído", UnassignRole: "Cargo removido",
-    PostStatus: "Aviso do grupo publicado", ChangeOwner: "Proprietário alterado",
-    SpendGroupFunds: "Gastos de fundos", UpdateRolesetRank: "Patente de cargo atualizada",
-    UpdateRolesetData: "Dados de cargo atualizados", UpdateRoleSetPosition: "Posição de cargo atualizada",
-    PublishAnnouncement: "Comunicado publicado", DeleteAnnouncement: "Comunicado removido"
+    ChangeRank: "Patente Atualizada", JoinGroup: "Entrada no Grupo",
+    LeaveGroup: "Saída do Grupo", RemoveMember: "Membro Removido",
+    BanMember: "Membro Banido", UnbanMember: "Banimento Removido",
+    AssignRole: "Cargo Atribuído", UnassignRole: "Cargo Removido",
+    PostStatus: "Aviso do Grupo Publicado", ChangeOwner: "Proprietário Alterado",
+    SpendGroupFunds: "Gastos do Grupo", UpdateRolesetRank: "Patente de Cargo Atualizada",
+    UpdateRolesetData: "Dados de Cargo Atualizados", UpdateRoleSetPosition: "Posição de Cargo Atualizada",
+    PublishAnnouncement: "Comunicado Publicado", DeleteAnnouncement: "Comunicado Removido"
   };
   const actorUser = entry.actor && entry.actor.user;
   const actor = actorUser && (actorUser.username || actorUser.displayName || actorUser.name)
     || entry.actor && (entry.actor.username || entry.actor.name)
     || entry.actorUser && (entry.actorUser.username || entry.actorUser.name)
-    || entry.actorUserId || "Não informado";
-  const target = entry.description || entry.changeDescription || entry.target || entry.targetUser
-    || entry.member || entry.metadata || entry.details || "A Roblox não forneceu detalhes adicionais.";
+    || "Não informado";
+  const details = entry.description || entry.changeDescription || entry.target || entry.targetUser
+    || entry.member || entry.metadata || entry.details || {};
+  const data = typeof details === "object" && !Array.isArray(details) ? details : {};
   const timestampValue = entry.created || entry.createdAt || entry.timestamp;
   const timestamp = timestampValue ? new Date(timestampValue) : new Date();
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(0x42f59b)
-    .setTitle("Auditoria do grupo · " + (labels[action] || action).slice(0, 220))
-    .addFields(
-      { name: "Responsável", value: auditText(actor).slice(0, 1024) || "Não informado", inline: true },
-      { name: "Tipo de atividade", value: action.slice(0, 1024), inline: true },
-      { name: "Detalhes", value: auditText(target).slice(0, 1024) || "Sem detalhes" }
-    )
-    .setTimestamp(Number.isNaN(timestamp.getTime()) ? new Date() : timestamp);
+    .setTitle(labels[action] || action)
+    .addFields({ name: "Responsável", value: auditText(actor).slice(0, 1024) || "Não informado", inline: true });
+
+  if (action === "ChangeRank") {
+    const username = data.TargetName || data.targetName || "Não informado";
+    const displayName = data.TargetDisplayName || data.targetDisplayName || username;
+    const nick = displayName && displayName !== username
+      ? displayName + " (@" + username + ")"
+      : username;
+    embed.addFields(
+      { name: "Nick", value: String(nick).slice(0, 1024), inline: false },
+      { name: "Antiga função", value: String(data.OldRoleSetName || data.oldRoleSetName || "Não informada").slice(0, 1024), inline: true },
+      { name: "Nova função", value: String(data.NewRoleSetName || data.newRoleSetName || "Não informada").slice(0, 1024), inline: true }
+    );
+  } else {
+    const safeDetails = {};
+    if (details && typeof details === "object" && !Array.isArray(details)) {
+      for (const [key, value] of Object.entries(details)) {
+        if (/id$/i.test(key) || /^(target|actor|user|role)id$/i.test(key)) continue;
+        safeDetails[key] = value;
+      }
+    }
+    embed.addFields({ name: "Detalhes", value: auditText(Object.keys(safeDetails).length ? safeDetails : details).slice(0, 1024) || "Sem detalhes" });
+  }
+
+  return embed.setTimestamp(Number.isNaN(timestamp.getTime()) ? new Date() : timestamp);
 }
 
 let robloxAuditSyncRunning = false;
