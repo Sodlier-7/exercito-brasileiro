@@ -739,7 +739,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       availableRoles.filter(role=>role.rank>=1&&role.rank<=15).sort((a,b)=>a.rank-b.rank).forEach(role=>{
         const option=document.createElement('option');
         option.value=String(role.id);
-        option.textContent='['+role.rank+'] '+role.name;
+        option.textContent=role.name;
         roleSelect.append(option);
       });
       roleWrap.append(roleLabel,roleSelect);
@@ -840,7 +840,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
           if(role.id&&role.rank>0&&role.rank<255){
             const option=document.createElement('option');
             option.value=String(role.id);
-            option.textContent='['+role.rank+'] '+role.name;
+            option.textContent=role.name;
             roleSelect.append(option);
           }
         }));
