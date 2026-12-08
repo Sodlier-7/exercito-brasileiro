@@ -89,6 +89,8 @@ async function initializeDatabase() {
     )
   `);
   await databasePool.query("CREATE INDEX IF NOT EXISTS idx_roblox_site_actions_match ON roblox_site_actions (target_user_id, action_type, created_at DESC) WHERE matched_at IS NULL");
+  await databasePool.query("CREATE TABLE IF NOT EXISTS discord_rank_role_mappings (guild_id VARCHAR(32) NOT NULL, roblox_role_id VARCHAR(32) NOT NULL, roblox_role_name VARCHAR(100) NOT NULL DEFAULT '', discord_role_ids JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (guild_id, roblox_role_id))");
+  await databasePool.query("CREATE TABLE IF NOT EXISTS discord_rank_managed_roles (guild_id VARCHAR(32) NOT NULL, discord_role_id VARCHAR(32) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (guild_id, discord_role_id))");
   await databasePool.query(`
     INSERT INTO roblox_audit_sync_state (id, initialized)
     VALUES (1, FALSE)
@@ -360,6 +362,89 @@ async function getGroupMembership(userId, username) {
   }
 }
 
+const ROLE_MANAGER_OWNER_USERNAME = "luis12e3672";
+let roleManagerOwnerIdCache = "";
+let roleManagerOwnerIdCacheExpiresAt = 0;
+
+async function requireRoleManagerOwner(req, res, next) {
+  try {
+    if (!req.robloxSession || !/^\d+$/.test(String(req.robloxSession.userId || ""))) {
+      return res.status(401).json({ error: "Entre com sua conta Roblox para continuar." });
+    }
+    if (!roleManagerOwnerIdCache || roleManagerOwnerIdCacheExpiresAt <= Date.now()) {
+      const response = await fetch("https://users.roblox.com/v1/usernames/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usernames: [ROLE_MANAGER_OWNER_USERNAME], excludeBannedUsers: true }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error("Não foi possível validar a conta autorizada na Roblox.");
+      const result = await response.json();
+      const owner = (result.data || []).find(user =>
+        String(user.name || "").toLowerCase() === ROLE_MANAGER_OWNER_USERNAME.toLowerCase()
+      );
+      if (!owner || !/^\d+$/.test(String(owner.id || ""))) throw new Error("A conta autorizada não foi encontrada na Roblox.");
+      roleManagerOwnerIdCache = String(owner.id);
+      roleManagerOwnerIdCacheExpiresAt = Date.now() + 30 * 60 * 1000;
+    }
+    if (String(req.robloxSession.userId) !== roleManagerOwnerIdCache) {
+      return res.status(403).json({ error: "Acesso negado. O gerenciador é exclusivo da conta Roblox " + ROLE_MANAGER_OWNER_USERNAME + "." });
+    }
+    next();
+  } catch (error) {
+    return res.status(503).json({ error: error.message || "Não foi possível validar o acesso ao gerenciador." });
+  }
+}
+
+const ROLE_MANAGER_PERMISSION_OPTIONS = [
+  ["ViewChannel", "Ver canais"],
+  ["SendMessages", "Enviar mensagens"],
+  ["ReadMessageHistory", "Ler histórico de mensagens"],
+  ["EmbedLinks", "Inserir links"],
+  ["AttachFiles", "Anexar arquivos"],
+  ["AddReactions", "Adicionar reações"],
+  ["UseExternalEmojis", "Usar emojis externos"],
+  ["ManageMessages", "Gerenciar mensagens"],
+  ["CreateInstantInvite", "Criar convites"],
+  ["Connect", "Conectar em canais de voz"],
+  ["Speak", "Falar em canais de voz"],
+  ["MuteMembers", "Silenciar membros"],
+  ["DeafenMembers", "Ensurdecer membros"],
+  ["MoveMembers", "Mover membros"],
+  ["UseVAD", "Detecção de voz"],
+  ["ChangeNickname", "Alterar próprio apelido"],
+  ["ManageNicknames", "Gerenciar apelidos"],
+  ["KickMembers", "Expulsar membros"],
+  ["BanMembers", "Banir membros"],
+  ["ModerateMembers", "Moderar membros"]
+];
+const ROLE_MANAGER_ALLOWED_PERMISSION_FLAGS = new Set(ROLE_MANAGER_PERMISSION_OPTIONS.map(([key]) => key));
+
+async function getManageableDiscordGuild(guildId) {
+  if (!discordBot || !discordBot.isReady()) throw new Error("O bot Discord está offline.");
+  if (!/^\d{17,20}$/.test(String(guildId || ""))) throw new Error("Selecione um servidor Discord válido.");
+  const guild = await discordBot.guilds.fetch(String(guildId));
+  await guild.roles.fetch();
+  const botMember = guild.members.me || await guild.members.fetchMe();
+  if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+    throw new Error("O bot precisa da permissão Gerenciar Cargos neste servidor.");
+  }
+  return { guild, botMember };
+}
+
+function getRoleManagerPermissions(input) {
+  const selected = Array.isArray(input) ? input : [];
+  const flags = selected
+    .filter(key => typeof key === "string" && ROLE_MANAGER_ALLOWED_PERMISSION_FLAGS.has(key))
+    .map(key => PermissionsBitField.Flags[key]);
+  return new PermissionsBitField(flags);
+}
+
+function isRoleBelowBot(role, botMember) {
+  return Boolean(role && role.id !== role.guild.id && !role.managed && role.position < botMember.roles.highest.position);
+}
+
+
 const DISCORD_ROLE_IDS_BY_ROBLOX_ROLE = {
   "[Rec] Recruta": ["1574932087671099603", "1574932276062588959", "1574933528041357342"],
   "[Sld] Soldado": ["1574932087671099603", "1574932216893415536", "1574933528041357342"],
@@ -385,18 +470,30 @@ const DISCORD_ROLE_IDS_BY_ROBLOX_ROLE = {
 const DISCORD_MANAGED_ROLE_IDS = new Set(
   Object.values(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).flat()
 );
-async function getDiscordRolesForRobloxMembership(membership) {
+async function getDiscordRolesForRobloxMembership(membership, guild) {
   if (!membership.isGroupMember) return { desired: [], managed: new Set(DISCORD_MANAGED_ROLE_IDS) };
   const currentRoleName = String(membership.roleName || "").trim();
   const normalizedRoleName = currentRoleName.toLocaleLowerCase("pt-BR");
   const roleEntry = Object.entries(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).find(([name]) =>
     name.toLocaleLowerCase("pt-BR") === normalizedRoleName
   );
-  const desiredRoleIds = roleEntry ? [...roleEntry[1]] : ["1574933528041357342"];
-  return { desired: [...new Set(desiredRoleIds)], managed: new Set(DISCORD_MANAGED_ROLE_IDS) };
+  let desiredRoleIds = roleEntry ? [...roleEntry[1]] : ["1574933528041357342"];
+  const managedRoleIds = new Set(DISCORD_MANAGED_ROLE_IDS);
+  if (databasePool && guild) {
+    await requireDatabase();
+    const mappings = await databasePool.query("SELECT roblox_role_id, discord_role_ids FROM discord_rank_role_mappings WHERE guild_id = $1", [String(guild.id)]);
+    for (const row of mappings.rows) {
+      const ids = Array.isArray(row.discord_role_ids) ? row.discord_role_ids.map(String) : [];
+      ids.forEach(id => managedRoleIds.add(id));
+      if (String(row.roblox_role_id) === String(membership.roleId)) desiredRoleIds = ids;
+    }
+    const historicalManaged = await databasePool.query("SELECT discord_role_id FROM discord_rank_managed_roles WHERE guild_id = $1", [String(guild.id)]);
+    historicalManaged.rows.forEach(row => managedRoleIds.add(String(row.discord_role_id)));
+  }
+  return { desired: [...new Set(desiredRoleIds)], managed: managedRoleIds };
 }
 async function syncDiscordRolesForMember(guild, discordUserId, membership) {
-  const roleConfiguration = await getDiscordRolesForRobloxMembership(membership);
+  const roleConfiguration = await getDiscordRolesForRobloxMembership(membership, guild);
   const desiredRoleIds = new Set(roleConfiguration.desired);
   const managedRoleIds = roleConfiguration.managed;
   const botMember = guild.members.me || await guild.members.fetchMe();
@@ -2274,6 +2371,177 @@ function getHttpsUrl(value, label) {
   return parsed.href;
 }
 
+app.get("/api/painel/sincronizacao", requireAuth, requireRoleManagerOwner, async (req, res) => {
+  try {
+    await requireDatabase();
+    const guildId = String(req.query.guildId || "");
+    const { guild, botMember } = await getManageableDiscordGuild(guildId);
+    const robloxRoles = await getGroupRoles();
+    const mappingsResult = await databasePool.query("SELECT roblox_role_id, discord_role_ids FROM discord_rank_role_mappings WHERE guild_id = $1", [guildId]);
+    const mappings = Object.fromEntries(mappingsResult.rows.map(row => [String(row.roblox_role_id), Array.isArray(row.discord_role_ids) ? row.discord_role_ids.map(String) : []]));
+    const discordRoles = guild.roles.cache.filter(role => isRoleBelowBot(role, botMember)).sort((a, b) => b.position - a.position).map(role => ({ id: role.id, name: role.name, color: role.hexColor }));
+    res.set("Cache-Control", "no-store");
+    res.json({ robloxRoles, discordRoles, mappings, guild: { id: guild.id, name: guild.name } });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível carregar a configuração de sincronização." });
+  }
+});
+
+app.put("/api/painel/sincronizacao", requireAuth, requireRoleManagerOwner, rateLimit("rank-role-mapping-save", 20, 60000), async (req, res) => {
+  try {
+    await requireDatabase();
+    const guildId = String(req.body?.guildId || "");
+    const { guild, botMember } = await getManageableDiscordGuild(guildId);
+    const robloxRoles = await getGroupRoles();
+    const validRobloxIds = new Set(robloxRoles.map(role => String(role.id)));
+    const mappings = req.body?.mappings;
+    if (!mappings || typeof mappings !== "object" || Array.isArray(mappings)) return res.status(400).json({ error: "Envie as associações das funções Roblox." });
+    const discordRoleIds = new Set(guild.roles.cache.filter(role => isRoleBelowBot(role, botMember)).map(role => role.id));
+    for (const [robloxRoleId, selected] of Object.entries(mappings)) {
+      if (!validRobloxIds.has(String(robloxRoleId))) return res.status(400).json({ error: "Foi enviada uma função Roblox inválida." });
+      if (!Array.isArray(selected) || selected.length > 50) return res.status(400).json({ error: "A lista de cargos Discord é inválida." });
+      if ([...new Set(selected.map(String))].some(id => !discordRoleIds.has(id))) return res.status(400).json({ error: "Só é possível associar cargos Discord abaixo do cargo mais alto do bot." });
+    }
+    const dbClient = await databasePool.connect();
+    await dbClient.query("BEGIN");
+    try {
+      for (const role of robloxRoles) {
+        const ids = Array.isArray(mappings[String(role.id)]) ? [...new Set(mappings[String(role.id)].map(String))] : [];
+        for (const id of ids) {
+          await dbClient.query("INSERT INTO discord_rank_managed_roles (guild_id, discord_role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [guild.id, id]);
+        }
+        if (ids.length) {
+          await dbClient.query("INSERT INTO discord_rank_role_mappings (guild_id, roblox_role_id, roblox_role_name, discord_role_ids, updated_at) VALUES ($1, $2, $3, $4::jsonb, NOW()) ON CONFLICT (guild_id, roblox_role_id) DO UPDATE SET roblox_role_name = EXCLUDED.roblox_role_name, discord_role_ids = EXCLUDED.discord_role_ids, updated_at = NOW()", [guild.id, String(role.id), role.name, JSON.stringify(ids)]);
+        } else {
+          await dbClient.query("DELETE FROM discord_rank_role_mappings WHERE guild_id = $1 AND roblox_role_id = $2", [guild.id, String(role.id)]);
+        }
+      }
+      await dbClient.query("COMMIT");
+    } catch (error) {
+      await dbClient.query("ROLLBACK");
+      throw error;
+    } finally {
+      dbClient.release();
+    }
+    res.json({ success: true, message: "Associações salvas." });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível salvar as associações." });
+  }
+});
+
+app.get("/api/painel/cargos/servidores", requireAuth, requireRoleManagerOwner, async (_req, res) => {
+  try {
+    if (!discordBot || !discordBot.isReady()) return res.status(503).json({ error: "O bot Discord está offline." });
+    const servers = [];
+    for (const cachedGuild of discordBot.guilds.cache.values()) {
+      try {
+        const { guild, botMember } = await getManageableDiscordGuild(cachedGuild.id);
+        servers.push({ id: guild.id, name: guild.name, botRole: botMember.roles.highest.name });
+      } catch (_error) {}
+    }
+    res.set("Cache-Control", "no-store");
+    res.json({ servers });
+  } catch (error) {
+    res.status(502).json({ error: error.message || "Não foi possível carregar os servidores." });
+  }
+});
+
+app.get("/api/painel/cargos", requireAuth, requireRoleManagerOwner, async (req, res) => {
+  try {
+    const { guild, botMember } = await getManageableDiscordGuild(req.query.guildId);
+    const roles = guild.roles.cache
+      .filter(role => isRoleBelowBot(role, botMember))
+      .sort((a, b) => b.position - a.position)
+      .map(role => ({
+        id: role.id,
+        name: role.name,
+        color: role.hexColor,
+        position: role.position,
+        permissions: ROLE_MANAGER_PERMISSION_OPTIONS
+          .filter(([key]) => role.permissions.has(PermissionsBitField.Flags[key]))
+          .map(([key]) => key)
+      }));
+    res.set("Cache-Control", "no-store");
+    res.json({
+      guild: { id: guild.id, name: guild.name },
+      botRole: botMember.roles.highest.name,
+      maxPosition: Math.max(1, botMember.roles.highest.position - 1),
+      permissionOptions: ROLE_MANAGER_PERMISSION_OPTIONS.map(([key, label]) => ({ key, label })),
+      roles
+    });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível carregar os cargos." });
+  }
+});
+
+
+
+
+app.post("/api/painel/cargos", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-create", 15, 60000), async (req, res) => {
+  try {
+    const { guild, botMember } = await getManageableDiscordGuild(req.body?.guildId);
+    const name = String(req.body?.name || "").trim();
+    const color = String(req.body?.color || "#000000");
+    if (!name || name.length > 100) return res.status(400).json({ error: "O nome deve ter entre 1 e 100 caracteres." });
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
+    const role = await guild.roles.create({
+      name,
+      color,
+      permissions: getRoleManagerPermissions(req.body?.permissions),
+      reason: "Cargo criado pelo gerenciador exclusivo do portal Roblox"
+    });
+    if (role.position >= botMember.roles.highest.position) {
+      await role.setPosition(Math.max(1, botMember.roles.highest.position - 1));
+    }
+    res.json({ success: true, role: { id: role.id, name: role.name } });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível criar o cargo." });
+  }
+});
+
+app.patch("/api/painel/cargos/:roleId", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-edit", 30, 60000), async (req, res) => {
+  try {
+    const { guild, botMember } = await getManageableDiscordGuild(req.body?.guildId);
+    const role = await guild.roles.fetch(String(req.params.roleId));
+    if (!isRoleBelowBot(role, botMember)) return res.status(403).json({ error: "O bot só pode editar cargos que estejam abaixo do seu cargo mais alto." });
+    const name = String(req.body?.name || "").trim();
+    const color = String(req.body?.color || "#000000");
+    if (!name || name.length > 100) return res.status(400).json({ error: "O nome deve ter entre 1 e 100 caracteres." });
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
+    let requestedPosition = null;
+    if (req.body?.position !== undefined) {
+      requestedPosition = Number(req.body.position);
+      const maximum = Math.max(1, botMember.roles.highest.position - 1);
+      if (!Number.isInteger(requestedPosition) || requestedPosition < 1 || requestedPosition > maximum) {
+        return res.status(400).json({ error: "A posição precisa ficar abaixo do cargo mais alto do bot." });
+      }
+    }
+    await role.edit({
+      name,
+      color,
+      permissions: getRoleManagerPermissions(req.body?.permissions),
+      reason: "Cargo atualizado pelo gerenciador exclusivo do portal Roblox"
+    });
+    if (requestedPosition !== null) await role.setPosition(requestedPosition);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível atualizar o cargo." });
+  }
+});
+
+app.delete("/api/painel/cargos/:roleId", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-delete", 10, 60000), async (req, res) => {
+  try {
+    const { guild, botMember } = await getManageableDiscordGuild(req.query.guildId);
+    const role = await guild.roles.fetch(String(req.params.roleId));
+    if (!isRoleBelowBot(role, botMember)) return res.status(403).json({ error: "O bot só pode excluir cargos que estejam abaixo do seu cargo mais alto." });
+    await role.delete("Cargo excluído pelo gerenciador exclusivo do portal Roblox");
+    res.json({ success: true });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível excluir o cargo." });
+  }
+});
+
+
 app.get("/api/discord/vinculo", requireAuth, async (req, res) => {
   try {
     await requireDatabase();
@@ -2635,6 +2903,11 @@ async function loadHierarchy(account){const root=document.getElementById("hierar
 (()=>{const sidebar=document.getElementById("dashboard-sidebar"),toggle=document.getElementById("mobile-menu-toggle"),backdrop=document.getElementById("sidebar-backdrop");if(!sidebar||!toggle||!backdrop)return;const mobile=()=>window.matchMedia("(max-width:760px)").matches;function setOpen(open){if(!mobile())open=false;sidebar.classList.toggle("is-open",open);backdrop.classList.toggle("is-visible",open);toggle.setAttribute("aria-expanded",String(open));toggle.querySelector("span:last-child").textContent=open?"FECHAR":"MENU";document.body.classList.toggle("menu-open",open)}toggle.addEventListener("click",()=>setOpen(!sidebar.classList.contains("is-open")));backdrop.addEventListener("click",()=>setOpen(false));sidebar.querySelectorAll(".side-nav a").forEach(link=>link.addEventListener("click",()=>setOpen(false)));document.addEventListener("keydown",event=>{if(event.key==="Escape")setOpen(false)});window.addEventListener("resize",()=>{if(!mobile())setOpen(false)})})();
 </script>${channelNavigationScript}</body></html>`);
 }
+
+app.get("/painel", requireAuth, requireRoleManagerOwner, (_req, res) => {
+  const content = fs.readFileSync(require("path").join(__dirname, "painel.html"), "utf8");
+  renderDashboard(res, content, "Painel");
+});
 
 app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="home-layout"><article class="welcome home-profile"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt="Avatar do jogador"></div><div class="home-profile-info"><span class="home-profile-label">PERFIL DO PERSONAGEM</span><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><article class="welcome" style="display:block;min-height:0"><div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap"><div><h2 style="margin:0 0 7px">Vinculação do Discord</h2><p id="discord-link-status">Verificando vínculo...</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="home-shortcut" id="discord-link-button" href="/auth/discord/iniciar" style="min-width:190px;justify-content:center">Vincular Discord</a><button class="home-shortcut" id="discord-sync-button" type="button" style="min-width:190px;justify-content:center;display:none;border:0;cursor:pointer">Sincronizar patente</button></div></div></article><div class="home-content"><nav class="home-shortcuts" aria-label="Acessos rápidos"><a class="home-shortcut" href="/regras"><span class="shortcut-icon">☷</span><span><strong>Regras</strong><small>Consulte as normas do Exército</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/discord"><span class="shortcut-icon">◉</span><span><strong>Discord</strong><small>Acesse a comunidade oficial</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/hierarquia"><span class="shortcut-icon">♧</span><span><strong>Hierarquia</strong><small>Consulte as patentes do grupo</small></span><span class="shortcut-arrow">›</span></a></nav><nav class="home-legal-links" aria-label="Informações legais"><a class="home-legal-card" href="/termos"><span class="legal-card-icon">§</span><span><strong>Termos de Serviço</strong><small>Leia as condições de uso do portal</small></span><span class="shortcut-arrow">›</span></a><a class="home-legal-card" href="/privacidade"><span class="legal-card-icon">◇</span><span><strong>Política de Privacidade</strong><small>Saiba como os dados são tratados</small></span><span class="shortcut-arrow">›</span></a></nav></div></section>`, "Início"));
 
