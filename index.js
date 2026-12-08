@@ -790,12 +790,12 @@ const channelNavigationScript = `<script id="channel-navigation-script">
   nav.className='channel-nav';nav.replaceChildren();
   groups.forEach(group=>{const section=document.createElement('section');section.className='channel-category';const toggle=document.createElement('button');toggle.type='button';toggle.className='category-toggle';toggle.setAttribute('aria-expanded','true');const label=document.createElement('span');label.textContent=group.title;const chevron=document.createElement('span');chevron.className='category-chevron';chevron.textContent='▾';toggle.append(label,chevron);const list=document.createElement('div');list.className='channel-list';toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));list.hidden=open});group.channels.forEach(channel=>{const link=document.createElement('a');link.className='channel-link';link.href='#';link.dataset.channel=channel.key;link.href='/'+channel.key;link.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(['inicio','hierarquia','termos','privacidade'].includes(channel.key)){location.assign('/'+channel.key);return}history.pushState({channel:channel.key},'', '/'+channel.key);renderChannel(channel.key)});const icon=document.createElement('span');icon.className='channel-icon';icon.textContent=channel.icon;icon.setAttribute('aria-hidden','true');const name=document.createElement('span');name.textContent=channel.name;link.append(icon,name);list.append(link)});section.append(toggle,list);nav.append(section)});
 
-  const initialChannel=location.pathname.replace(/^\\/+/, '');
+  const initialChannel=location.pathname.slice(1);
   if(pages[initialChannel]) renderChannel(initialChannel);
   else setActive(location.pathname==='/hierarquia'?'hierarquia':'inicio');
 
   window.addEventListener('popstate',()=>{
-    const channel=location.pathname.replace(/^\\/+/, '');
+    const channel=location.pathname.slice(1);
     if(pages[channel]) renderChannel(channel);
     else location.reload();
   });
