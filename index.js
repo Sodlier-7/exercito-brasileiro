@@ -1336,15 +1336,43 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         roleSelect.append(option);
       }
     }
+    const disciplinaryCategories={
+      rebaixar:[['R-07','Atingir três alertas verbais'],['R-08','Atingir três advertências escritas'],['R-09','Recusar fardamento correto'],['R-14','Insuficiência para a patente'],['R-15','Acusar sem provas ou falsificar evidências'],['R-16','Humilhar ou tratar alguém com descaso'],['R-22','Parcialidade em denúncia ou assunto interno'],['R-25','Inatividade de oficial por 15 dias'],['R-26','Comportamento agressivo, rude ou debochado'],['R-27','Conduta discriminatória'],['R-39','Afrontar ou desafiar superior'],['R-40','Recusar alerta e confrontar superior'],['R-41','Aplicar punição sem autorização'],['R-42','Conduta inadequada em área militar'],['R-50','Ausência gramatical extrema'],['R-51','Ausência gramatical'],['R-52','Abater membro sem justificativa'],['R-53','Abater civil durante recrutamento sem justificativa'],['R-55','Assédio por mensagens ou chamadas'],['R-57','Divulgação de conteúdo sugestivo'],['R-59','Uso de palavras de baixo-calão'],['CONSTITUIÇÃO','Descumprimento da Constituição — informar artigo']],
+      exilio:[['R-10','Infração de Grau IV cometida por Recruta'],['R-11','Atingir três exílios'],['R-17','Atos que desmoralizam o Exército'],['R-18','Uso de meios impróprios para obter vantagens'],['R-19','Troca de favores por tratamento preferencial'],['R-20','Omissão na aplicação de sanções'],['R-21','Uso mal-intencionado das bases punitivas'],['R-23','Participar de outro exército enquanto ativo no EB'],['R-24','Compartilhar conta enquanto ativo no EB'],['R-29','Vazamento de informações sigilosas'],['R-34','Uso de conta alternativa para cometer infrações'],['R-35','Uso mal-intencionado de permissões'],['R-36','Abuso de autoridade'],['R-38','Abuso de gamepass sendo militar'],['R-43','Xingamentos para ofender usuário'],['R-58','Criar instituição vinculada ao jogo sem autorização'],['CONSTITUIÇÃO','Infração da Constituição que prevê exílio — informar artigo']],
+      ban:[['R-12','Postar conteúdo NSFW'],['R-13','Postar conteúdo de cunho adulto'],['R-27','Conduta discriminatória'],['R-28','Uso de exploit'],['R-30','Divulgar informações falsas ou prejudiciais'],['R-31','Participar ou organizar raid contra o Exército'],['R-32','Abuso de comandos'],['R-33','Usar conta alternativa para contornar punição'],['R-37','Spawn kill'],['R-43','Xingamentos para ofender usuário'],['R-44','Invadir organização militar inimiga'],['R-46','Divulgar outro Exército por mensagem privada'],['R-47','Divulgar servidores sem consentimento'],['R-48','Divulgar informações falsas para prejudicar alguém'],['R-49','Divulgar dados pessoais'],['R-54','Apologia a crimes ou incitação ao ódio'],['R-56','Importunação sexual'],['CONSTITUIÇÃO','Infração da Constituição que prevê banimento — informar artigo']]
+    };
     const reasonWrap=document.createElement('div');
     reasonWrap.className='deliver-field';
     const reasonLabel=document.createElement('label');
-    reasonLabel.textContent='Motivo / Observação';
-    const reasonInput=document.createElement('input');
-    reasonInput.className='deliver-input';
-    reasonInput.maxLength=160;
-    reasonInput.placeholder='Informe o motivo da ação';
-    reasonWrap.append(reasonLabel,reasonInput);
+    reasonLabel.textContent='Selecione uma categoria / motivo';
+    const reasonInput=document.createElement('select');
+    reasonInput.className='deliver-select';
+    const reasonPlaceholder=document.createElement('option');
+    reasonPlaceholder.value='';
+    reasonPlaceholder.textContent='Selecione a base punitiva...';
+    reasonInput.append(reasonPlaceholder);
+    (disciplinaryCategories[action]||[]).forEach(([code,description])=>{
+      const option=document.createElement('option');
+      option.value=code+' — '+description;
+      option.textContent=code+' · '+description;
+      reasonInput.append(option);
+    });
+    const reasonDetails=document.createElement('input');
+    reasonDetails.className='deliver-input';
+    reasonDetails.maxLength=160;
+    reasonDetails.placeholder='Complemento (opcional): artigo, contexto ou observação';
+    reasonWrap.append(reasonLabel,reasonInput,reasonDetails);
+    const dateWrap=document.createElement('div');
+    dateWrap.className='deliver-field';
+    const dateLabel=document.createElement('label');
+    dateLabel.textContent='Data e hora';
+    const dateInput=document.createElement('input');
+    dateInput.className='deliver-input';
+    dateInput.readOnly=true;
+    dateInput.setAttribute('aria-label','Data e hora do registro');
+    const updateActionDate=()=>{dateInput.value=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});};
+    updateActionDate();
+    dateWrap.append(dateLabel,dateInput);
     const actions=document.createElement('div');
     actions.className='channel-action-row';
     const submit=document.createElement('button');
@@ -1354,7 +1382,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     const result=document.createElement('div');
     result.className='deliver-results';
     actions.append(submit);
-    panel.append(reasonWrap,actions,result);
+    panel.append(reasonWrap,dateWrap,actions,result);
     section.append(panel);
     submit.addEventListener('click',async()=>{
       result.replaceChildren();
@@ -1372,7 +1400,15 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       submit.disabled=true;
       submit.textContent='Processando...';
       try{
-        const payload={username,userId:selectedUserId,reason:reasonInput.value.trim()};
+        if(!reasonInput.value){
+          const error=document.createElement('div');
+          error.className='deliver-result-item err';
+          error.textContent='Selecione uma categoria do regulamento disciplinar.';
+          result.append(error);
+          return;
+        }
+        const reason=reasonInput.value+(reasonDetails.value.trim()?' | '+reasonDetails.value.trim():'');
+        const payload={username,userId:selectedUserId,reason};
         if(roleSelect)payload.roleId=Number(roleSelect.value);
         const response=await fetch('/api/roblox/'+(action==='rebaixar'?'patentes/rebaixar':action==='exilio'?'membros/exilar':'membros/banir'),{
           method:'POST',
@@ -1392,6 +1428,8 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         suggestions.replaceChildren();
         if(roleSelect)populateLowerRanks(0);
         reasonInput.value='';
+        reasonDetails.value='';
+        updateActionDate();
       }catch(error){
         const err=document.createElement('div');
         err.className='deliver-result-item err';
