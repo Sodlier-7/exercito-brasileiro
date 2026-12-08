@@ -392,15 +392,26 @@ function getDiscordRolesForRobloxMembership(membership) {
 async function syncDiscordRolesForMember(guild, discordUserId, membership) {
   const member = await guild.members.fetch(String(discordUserId));
   await guild.roles.fetch();
+  const botMember = guild.members.me || await guild.members.fetchMe();
   const desiredRoleIds = new Set(getDiscordRolesForRobloxMembership(membership));
-  const managedRoles = guild.roles.cache.filter(role => DISCORD_MANAGED_ROLE_IDS.has(String(role.id)));
-  const addRoles = [...desiredRoleIds].filter(id => guild.roles.cache.has(id) && !member.roles.cache.has(id));
-  const removeRoles = managedRoles.filter(role => !desiredRoleIds.has(String(role.id)) && member.roles.cache.has(role.id));
-  if (removeRoles.size) await member.roles.remove(removeRoles.map(role => role.id), "Sincronização automática da patente Roblox");
-  if (addRoles.length) await member.roles.add(addRoles, "Sincronização automática da patente Roblox");
+  const removableRoles = member.roles.cache.filter(role =>
+    role.id !== guild.id &&
+    !role.managed &&
+    role.position < botMember.roles.highest.position
+  );
+  const addRoles = [...desiredRoleIds].filter(id => {
+    const role = guild.roles.cache.get(id);
+    return role && !role.managed && role.position < botMember.roles.highest.position && !member.roles.cache.has(id);
+  });
   const missing = [...desiredRoleIds].filter(id => !guild.roles.cache.has(id));
+  if (removableRoles.size) {
+    await member.roles.remove(removableRoles.map(role => role.id), "Limpeza de cargos antes da sincronização da patente Roblox");
+  }
+  if (addRoles.length) {
+    await member.roles.add(addRoles, "Cargos definidos pela patente atual no grupo Roblox");
+  }
   if (missing.length) console.warn("IDs de cargos ausentes no servidor " + guild.id + ": " + missing.join(", "));
-  return { added: addRoles.length, removed: removeRoles.size };
+  return { added: addRoles.length, removed: removableRoles.size, missing };
 }
 async function syncDiscordNicknameForLink(robloxUserId, discordUserId) {
   if (!discordBot || !discordBot.isReady()) return { updated: 0, skipped: true };
