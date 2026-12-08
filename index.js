@@ -1997,59 +1997,103 @@ app.post("/api/roblox/bio/verificar", rateLimit("bio-verificar", 12, 10 * 60 * 1
 });
 
 
-app.get("/api/webhooks/status", requireAuth, requireWebhookPanelApiPermission, async (_req, res) => {
+function getWebhookChannelId(value) {
+  const channelId = String(value || "").trim();
+  return /^\d{17,20}$/.test(channelId) ? channelId : null;
+}
+function getHttpsUrl(value, label) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  let parsed;
+  try { parsed = new URL(raw); } catch (_error) { throw new Error("Informe uma URL válida para " + label + "."); }
+  if (parsed.protocol !== "https:") throw new Error("A URL de " + label + " precisa usar HTTPS.");
+  return parsed.href;
+}
+app.get("/api/webhooks/status", requireAuth, requireWebhookPanelApiPermission, async (req, res) => {
   try {
     await requireDatabase();
-    const result = await databasePool.query("SELECT webhook_id FROM discord_webhooks WHERE channel_id = $1", [WEBHOOK_TARGET_CHANNEL_ID]);
+    const channelId = getWebhookChannelId(req.query.channelId);
+    if (!channelId) return res.status(400).json({ error: "Informe um ID de canal Discord válido." });
+    const result = await databasePool.query("SELECT webhook_id FROM discord_webhooks WHERE channel_id = $1", [channelId]);
     res.set("Cache-Control", "no-store");
-    res.json({ created: result.rowCount > 0, webhookId: result.rows[0]?.webhook_id || null, channelId: WEBHOOK_TARGET_CHANNEL_ID });
+    res.json({ created: result.rowCount > 0, webhookId: result.rows[0]?.webhook_id || null, channelId });
   } catch (error) { res.status(503).json({ error: error.message || "Não foi possível consultar o webhook." }); }
 });
-app.post("/api/webhooks/criar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-create", 3, 60000), async (req, res) => {
+app.post("/api/webhooks/criar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-create", 5, 60000), async (req, res) => {
   try {
     await requireDatabase();
     if (!discordBot || !discordBot.isReady()) return res.status(503).json({ error: "O bot Discord está offline." });
-    const existing = await databasePool.query("SELECT webhook_id FROM discord_webhooks WHERE channel_id = $1", [WEBHOOK_TARGET_CHANNEL_ID]);
-    if (existing.rowCount) return res.json({ success: true, alreadyCreated: true, webhookId: existing.rows[0].webhook_id });
-    const channel = await discordBot.channels.fetch(WEBHOOK_TARGET_CHANNEL_ID);
-    if (!channel || !channel.isTextBased() || typeof channel.createWebhook !== "function") return res.status(400).json({ error: "O canal configurado não aceita webhooks." });
-    const webhook = await channel.createWebhook({ name: "Portal Oficial", reason: "Webhook do painel administrativo do portal oficial" });
-    await databasePool.query("INSERT INTO discord_webhooks (channel_id, webhook_id, webhook_token, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT (channel_id) DO UPDATE SET webhook_id = EXCLUDED.webhook_id, webhook_token = EXCLUDED.webhook_token, created_by = EXCLUDED.created_by, created_at = NOW()", [WEBHOOK_TARGET_CHANNEL_ID, webhook.id, webhook.token, String(req.robloxSession.userId)]);
-    res.json({ success: true, webhookId: webhook.id });
+    const channelId = getWebhookChannelId(req.body?.channelId);
+    const webhookName = String(req.body?.webhookName || "Portal Oficial").trim().slice(0, 80) || "Portal Oficial";
+    if (!channelId) return res.status(400).json({ error: "Informe um ID de canal Discord válido." });
+    const existing = await databasePool.query("SELECT webhook_id, webhook_token FROM discord_webhooks WHERE channel_id = $1", [channelId]);
+    if (existing.rowCount) {
+      try {
+        const currentWebhook = await discordBot.fetchWebhook(existing.rows[0].webhook_id, existing.rows[0].webhook_token);
+        await currentWebhook.edit({ name: webhookName, reason: "Atualização pelo painel administrativo" });
+        return res.json({ success: true, alreadyCreated: true, webhookId: existing.rows[0].webhook_id });
+      } catch (_error) {
+        await databasePool.query("DELETE FROM discord_webhooks WHERE channel_id = $1", [channelId]);
+      }
+    }
+    const channel = await discordBot.channels.fetch(channelId);
+    if (!channel || !channel.isTextBased() || typeof channel.createWebhook !== "function") return res.status(400).json({ error: "O canal informado não aceita webhooks. Confira se o ID está correto." });
+    const webhook = await channel.createWebhook({ name: webhookName, reason: "Webhook criado pelo painel administrativo do portal oficial" });
+    await databasePool.query("INSERT INTO discord_webhooks (channel_id, webhook_id, webhook_token, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT (channel_id) DO UPDATE SET webhook_id = EXCLUDED.webhook_id, webhook_token = EXCLUDED.webhook_token, created_by = EXCLUDED.created_by, created_at = NOW()", [channelId, webhook.id, webhook.token, String(req.robloxSession.userId)]);
+    res.json({ success: true, webhookId: webhook.id, channelId });
   } catch (error) {
     console.error("Falha ao criar webhook do painel:", error.message);
     res.status(502).json({ error: error.message || "Não foi possível criar o webhook. Confira a permissão Gerenciar Webhooks do bot." });
   }
 });
-app.post("/api/webhooks/enviar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-send", 8, 60000), async (req, res) => {
+app.post("/api/webhooks/enviar", requireAuth, requireWebhookPanelApiPermission, rateLimit("webhook-send", 10, 60000), async (req, res) => {
+  let webhook;
   try {
     await requireDatabase();
-    const title = String(req.body?.title || "").trim(), description = String(req.body?.description || "").trim();
+    const channelId = getWebhookChannelId(req.body?.channelId);
+    const title = String(req.body?.title || "").trim();
+    const description = String(req.body?.description || "").trim();
     const color = String(req.body?.color || "#42f59b").trim();
-    const imageUrl = String(req.body?.imageUrl || "").trim(), thumbnailUrl = String(req.body?.thumbnailUrl || "").trim();
+    const webhookName = String(req.body?.webhookName || "Portal Oficial").trim().slice(0, 80) || "Portal Oficial";
+    const author = String(req.body?.author || "").trim().slice(0, 256);
+    const footer = String(req.body?.footer || "").trim().slice(0, 2048);
+    if (!channelId) return res.status(400).json({ error: "Informe um ID de canal Discord válido." });
     if (!title || title.length > 256) return res.status(400).json({ error: "O título é obrigatório e deve ter até 256 caracteres." });
     if (description.length > 4000) return res.status(400).json({ error: "A descrição deve ter até 4.000 caracteres." });
     if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
-    for (const url of [imageUrl, thumbnailUrl]) {
-      if (!url) continue;
-      let parsed; try { parsed = new URL(url); } catch (_error) { return res.status(400).json({ error: "Informe URLs válidas para as imagens." }); }
-      if (parsed.protocol !== "https:") return res.status(400).json({ error: "As imagens precisam usar HTTPS." });
-    }
-    const stored = await databasePool.query("SELECT webhook_id, webhook_token FROM discord_webhooks WHERE channel_id = $1", [WEBHOOK_TARGET_CHANNEL_ID]);
-    if (!stored.rowCount) return res.status(409).json({ error: "Crie o webhook antes de enviar o embed." });
+    let avatarUrl, imageUrl, thumbnailUrl, authorIconUrl, footerIconUrl;
+    try {
+      avatarUrl = getHttpsUrl(req.body?.avatarUrl, "foto de perfil");
+      imageUrl = getHttpsUrl(req.body?.imageUrl, "imagem principal");
+      thumbnailUrl = getHttpsUrl(req.body?.thumbnailUrl, "miniatura");
+      authorIconUrl = getHttpsUrl(req.body?.authorIconUrl, "ícone do autor");
+      footerIconUrl = getHttpsUrl(req.body?.footerIconUrl, "ícone do rodapé");
+    } catch (error) { return res.status(400).json({ error: error.message }); }
+    const stored = await databasePool.query("SELECT webhook_id, webhook_token FROM discord_webhooks WHERE channel_id = $1", [channelId]);
+    if (!stored.rowCount) return res.status(409).json({ error: "Crie o webhook para este canal antes de enviar." });
     const embed = new EmbedBuilder().setColor(parseInt(color.slice(1), 16)).setTitle(title);
     if (description) embed.setDescription(description);
     if (imageUrl) embed.setImage(imageUrl);
     if (thumbnailUrl) embed.setThumbnail(thumbnailUrl);
-    embed.setFooter({ text: "Portal Oficial · Exército Brasileiro" }).setTimestamp();
+    if (author) embed.setAuthor({ name: author, ...(authorIconUrl ? { iconURL: authorIconUrl } : {}) });
+    if (footer) embed.setFooter({ text: footer, ...(footerIconUrl ? { iconURL: footerIconUrl } : {}) });
+    else embed.setFooter({ text: "Portal Oficial · Exército Brasileiro" });
+    embed.setTimestamp();
     const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel("Sincronizar conta").setStyle(ButtonStyle.Link).setURL("https://ebdobiel.onrender.com/inicio"));
-    const webhook = new WebhookClient({ id: stored.rows[0].webhook_id, token: stored.rows[0].webhook_token });
-    await webhook.send({ embeds: [embed], components: [row], allowedMentions: { parse: [] } });
-    webhook.destroy();
-    res.json({ success: true, message: "Embed enviado para o canal de verificação." });
+    webhook = new WebhookClient({ id: stored.rows[0].webhook_id, token: stored.rows[0].webhook_token });
+    await webhook.send({
+      username: webhookName,
+      ...(avatarUrl ? { avatarURL: avatarUrl } : {}),
+      embeds: [embed],
+      components: [row],
+      allowedMentions: { parse: [] }
+    });
+    res.json({ success: true, message: "Embed enviado para o canal " + channelId + "." });
   } catch (error) {
     console.error("Falha ao enviar embed pelo webhook:", error.message);
     res.status(502).json({ error: error.message || "Não foi possível enviar o embed." });
+  } finally {
+    if (webhook) webhook.destroy();
   }
 });
 
