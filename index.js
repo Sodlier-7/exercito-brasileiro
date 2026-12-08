@@ -9,7 +9,6 @@ const PORT = process.env.PORT || 3000;
 const ROBLOX_GROUP_ID = 149780285;
 const ROBLOX_GROUP_URL = "https://www.roblox.com/pt/communities/149780285/EB-Ex-rcito-Brasileiro-do-soldado";
 
-// Configurações OAuth Roblox
 const AUTH_COOKIE = "eb_roblox_oauth_state";
 const AUTHORIZE_ENDPOINT = "https://apis.roblox.com/oauth/v1/authorize";
 const TOKEN_ENDPOINT = "https://apis.roblox.com/oauth/v1/token";
@@ -23,8 +22,8 @@ let rolesCacheExpiresAt = 0;
 let discordBot = null;
 
 const HIERARCHY_SECTIONS = [
-  { title: "[ADM-G] Administração Geral", ranks: [250, 251, 252, 253, 254, 255], color: "#f6c453" },
-  { title: "[Dev] Developer", ranks: [249], color: "#47d7ff" },
+  { title: "[ADM-G] Administração Geral", ranks: [248, 249, 250, 251, 253, 254, 255], color: "#f6c453" },
+  { title: "[Dev] Developer", ranks: [252], color: "#47d7ff" },
   { title: "[AC] Alto Comando do Exército", ranks: [50, 100], color: "#ff695f" },
   { title: "[ADM] Administração", ranks: [26, 29, 31, 32], color: "#d8c8ff" },
   { title: "[OF-GEN] Oficiais Generais", ranks: [21, 22, 23, 24], color: "#e8ed40" },
