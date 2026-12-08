@@ -477,53 +477,49 @@ function auditText(value) {
 function buildRobloxAuditEmbed(entry) {
   const action = String(entry.actionType || entry.action || "Atividade");
   const labels = {
-    ChangeRank: "Patente Atualizada", JoinGroup: "Entrada no Grupo",
-    LeaveGroup: "Saída do Grupo", RemoveMember: "Membro Removido",
-    BanMember: "Membro Banido", UnbanMember: "Banimento Removido",
-    AssignRole: "Cargo Atribuído", UnassignRole: "Cargo Removido",
-    PostStatus: "Aviso do Grupo Publicado", ChangeOwner: "Proprietário Alterado",
-    SpendGroupFunds: "Gastos do Grupo", UpdateRolesetRank: "Patente de Cargo Atualizada",
-    UpdateRolesetData: "Dados de Cargo Atualizados", UpdateRoleSetPosition: "Posição de Cargo Atualizada",
-    PublishAnnouncement: "Comunicado Publicado", DeleteAnnouncement: "Comunicado Removido"
+    ChangeRank: "Patente atualizada", JoinGroup: "Membro entrou no grupo",
+    LeaveGroup: "Membro saiu do grupo", RemoveMember: "Membro removido",
+    BanMember: "Membro banido", UnbanMember: "Banimento removido",
+    AssignRole: "Cargo atribuído", UnassignRole: "Cargo removido",
+    PostStatus: "Aviso do grupo publicado", ChangeOwner: "Proprietário alterado",
+    SpendGroupFunds: "Movimentação de fundos", UpdateRolesetRank: "Patente de cargo atualizada",
+    UpdateRolesetData: "Dados de cargo atualizados", UpdateRoleSetPosition: "Posição de cargo atualizada",
+    PublishAnnouncement: "Comunicado publicado", DeleteAnnouncement: "Comunicado removido"
   };
   const actorUser = entry.actor && entry.actor.user;
   const actor = entry.siteActorUsername
     || actorUser && (actorUser.username || actorUser.displayName || actorUser.name)
     || entry.actor && (entry.actor.username || entry.actor.name)
     || entry.actorUser && (entry.actorUser.username || entry.actorUser.name)
-    || "EBDOBIEL (conta de execução)";
+    || "Responsável não informado";
   const details = getAuditDescription(entry);
-  const data = details;
-  const timestampValue = entry.created || entry.createdAt || entry.timestamp;
-  const timestamp = timestampValue ? new Date(timestampValue) : new Date();
+  const targetUser = entry.user || entry.target || entry.affectedUser || entry.member || {};
+  const member = details.TargetName || details.targetName || targetUser.username
+    || targetUser.displayName || targetUser.name || entry.targetUserName || "Não informado";
+  const oldRole = details.OldRoleSetName || details.oldRoleSetName || details.oldRole
+    || (action === "LeaveGroup" || action === "RemoveMember" || action === "BanMember" ? "Membro do grupo" : "Não informado");
+  const newRole = details.NewRoleSetName || details.newRoleSetName || details.newRole
+    || (action === "JoinGroup" || action === "UnbanMember" ? "Membro do grupo" : "Não informado");
+  const reason = details.reason || details.Reason || details.motive || details.Motivo
+    || details.message || details.Message || "Não informado";
+  const timestampValue = entry.created || entry.createdAt || entry.timestamp || entry.createTime || entry.createdOn;
+  const parsedTimestamp = timestampValue ? new Date(typeof timestampValue === "number" && timestampValue < 1000000000000 ? timestampValue * 1000 : timestampValue) : new Date();
+  const timestamp = Number.isNaN(parsedTimestamp.getTime()) ? new Date() : parsedTimestamp;
+  const title = labels[action] || "Atividade do grupo";
+  const color = action === "BanMember" || action === "RemoveMember" ? 0xe05b5b
+    : action === "ChangeRank" || action === "AssignRole" ? 0x42f59b : 0x4c91d9;
   const embed = new EmbedBuilder()
-    .setColor(0x42f59b)
-    .setTitle(labels[action] || action)
-    .addFields({ name: "Responsável", value: auditText(actor).slice(0, 1024) || "Não informado", inline: true });
-
-  if (action === "ChangeRank") {
-    const username = data.TargetName || data.targetName || "Não informado";
-    const displayName = data.TargetDisplayName || data.targetDisplayName || username;
-    const nick = displayName && displayName !== username
-      ? displayName + " (@" + username + ")"
-      : username;
-    embed.addFields(
-      { name: "Nick", value: String(nick).slice(0, 1024), inline: false },
-      { name: "Antiga função", value: String(data.OldRoleSetName || data.oldRoleSetName || "Não informada").slice(0, 1024), inline: true },
-      { name: "Nova função", value: String(data.NewRoleSetName || data.newRoleSetName || "Não informada").slice(0, 1024), inline: true }
+    .setColor(color)
+    .setTitle(title)
+    .addFields(
+      { name: "Responsavel", value: auditText(actor).slice(0, 1024), inline: false },
+      { name: "Membro", value: auditText(member).slice(0, 1024), inline: false },
+      { name: "Antiga Função", value: auditText(oldRole).slice(0, 1024), inline: false },
+      { name: "Nova Função", value: auditText(newRole).slice(0, 1024), inline: false },
+      { name: "Motivo informado", value: auditText(reason).slice(0, 1024), inline: false },
+      { name: "Data e hora", value: timestamp.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }), inline: false }
     );
-  } else {
-    const safeDetails = {};
-    if (details && typeof details === "object" && !Array.isArray(details)) {
-      for (const [key, value] of Object.entries(details)) {
-        if (/id$/i.test(key) || /^(target|actor|user|role)id$/i.test(key)) continue;
-        safeDetails[key] = value;
-      }
-    }
-    embed.addFields({ name: "Detalhes", value: auditText(Object.keys(safeDetails).length ? safeDetails : details).slice(0, 1024) || "Sem detalhes" });
-  }
-
-  return embed.setTimestamp(Number.isNaN(timestamp.getTime()) ? new Date() : timestamp);
+  return embed.setTimestamp(timestamp);
 }
 
 let robloxAuditSyncRunning = false;
@@ -2211,7 +2207,7 @@ if (process.env.DISCORD_TOKEN) {
   discordBot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
     syncRobloxGroupAudit();
-    setInterval(syncRobloxGroupAudit, 60000);
+    setInterval(syncRobloxGroupAudit, 15000);
   });
   discordBot.login(process.env.DISCORD_TOKEN).catch((error) => {
     console.error("Não foi possível conectar o bot. Confira o token no .env.");
