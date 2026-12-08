@@ -2806,6 +2806,11 @@ async function loadHierarchy(account){const root=document.getElementById("hierar
 </script>${channelNavigationScript}</body></html>`);
 }
 
+app.get("/painel/roblox", requireAuth, requireRoleManagerOwner, (_req, res) => {
+  const content = fs.readFileSync(require("path").join(__dirname, "painel-roblox.html"), "utf8");
+  renderDashboard(res, content, "Cargos do Roblox");
+});
+
 app.get("/painel", requireAuth, requireRoleManagerOwner, (_req, res) => {
   const content = fs.readFileSync(require("path").join(__dirname, "painel.html"), "utf8");
   renderDashboard(res, content, "Painel");
