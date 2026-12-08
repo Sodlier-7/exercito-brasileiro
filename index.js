@@ -397,15 +397,53 @@ async function robloxBotRequest(method, endpoint, body) {
 }
 
 async function recordRobloxSiteAction(req, targetUser, actionType, details = {}) {
-  if (!databasePool || !req.robloxSession || !targetUser || !targetUser.id) return;
-  await requireDatabase();
-  await databasePool.query(
-    `INSERT INTO roblox_site_actions
-      (target_user_id, action_type, actor_user_id, actor_username, details)
-     VALUES ($1, $2, $3, $4, $5::jsonb)`,
-    [String(targetUser.id), String(actionType), String(req.robloxSession.userId),
-      String(req.robloxSession.username), JSON.stringify(details || {})]
-  );
+  if (!req.robloxSession || !targetUser || !targetUser.id) return;
+  const actor = String(req.robloxSession.username || "Não informado");
+  const oldRole = String(details.oldRole || "Não informada");
+  const newRole = String(details.newRole || "Não informada");
+  const reason = String(details.reason || "Não informado");
+  const occurredAt = new Date();
+
+  if (databasePool) {
+    try {
+      await requireDatabase();
+      await databasePool.query(
+        `INSERT INTO roblox_site_actions
+          (target_user_id, action_type, actor_user_id, actor_username, details, matched_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW())`,
+        [String(targetUser.id), String(actionType), String(req.robloxSession.userId),
+          actor, JSON.stringify(details || {})]
+      );
+    } catch (databaseError) {
+      console.error("Não foi possível registrar a atribuição da ação do site:", databaseError.message);
+    }
+  }
+
+  if (!discordBot || !discordBot.isReady() || !process.env.DISCORD_LOG_CHANNEL_ID) return;
+  try {
+    const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
+    if (!channel || !channel.isTextBased() || typeof channel.send !== "function") {
+      throw new Error("O canal de logs configurado não permite enviar mensagens.");
+    }
+    const title = actionType === "ChangeRank" ? "Patente atualizada"
+      : actionType === "RemoveMember" ? "Membro removido"
+      : actionType === "BanMember" ? "Membro banido" : "Ação no grupo";
+    const embed = new EmbedBuilder()
+      .setColor(0x42f59b)
+      .setTitle(title)
+      .addFields(
+        { name: "Responsavel", value: actor.slice(0, 1024), inline: false },
+        { name: "Membro", value: String(targetUser.name || targetUser.username || targetUser.id).slice(0, 1024), inline: false },
+        { name: "Antiga Função", value: oldRole.slice(0, 1024), inline: false },
+        { name: "Nova Função", value: newRole.slice(0, 1024), inline: false },
+        { name: "Motivo informado", value: reason.slice(0, 1024), inline: false },
+        { name: "Data e hora", value: occurredAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }), inline: false }
+      )
+      .setTimestamp(occurredAt);
+    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+  } catch (sendError) {
+    console.error("Falha ao enviar log instantâneo da ação do site:", sendError.message);
+  }
 }
 
 function getAuditDescription(entry) {
@@ -526,17 +564,14 @@ async function syncRobloxGroupAudit() {
         const expectedAction = String(entry.actionType || entry.action || "");
         if (targetId) {
           const attribution = await databasePool.query(
-            `SELECT id, actor_username
+            `SELECT id
              FROM roblox_site_actions
              WHERE target_user_id = $1 AND action_type = $2
-               AND matched_at IS NULL AND created_at >= NOW() - INTERVAL '15 minutes'
+               AND matched_at IS NOT NULL AND created_at >= NOW() - INTERVAL '15 minutes'
              ORDER BY created_at DESC LIMIT 1`,
             [targetId, expectedAction]
           );
-          if (attribution.rowCount) {
-            entry.siteActorUsername = attribution.rows[0].actor_username;
-            await databasePool.query("UPDATE roblox_site_actions SET matched_at = NOW() WHERE id = $1", [attribution.rows[0].id]);
-          }
+          if (attribution.rowCount) continue;
         }
         await channel.send({ embeds: [buildRobloxAuditEmbed(entry)], allowedMentions: { parse: [] } });
       } catch (sendError) {
