@@ -145,6 +145,20 @@ async function requirePatentePermission(req, res, next) {
   return requireActionRank(9, "entregar patentes")(req, res, next);
 }
 
+const REVOCATION_AUTHORIZED_RANKS = new Set([25, 96, 97, 98, 99, 100, 101, 102, 150, 200, 248, 249, 250, 251, 252, 253, 254, 255]);
+
+async function requireRevocationPermission(req, res, next) {
+  try {
+    const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
+    if (!membership.isGroupMember) return res.status(403).json({ error: "Você precisa fazer parte do grupo Roblox para acessar a revogação." });
+    if (!REVOCATION_AUTHORIZED_RANKS.has(Number(membership.roleRank))) return res.status(403).json({ error: "Seu cargo não tem autorização para acessar a revogação." });
+    req.actorMembership = membership;
+    next();
+  } catch (_error) {
+    return res.status(502).json({ error: "Não foi possível validar sua autorização para revogar patentes." });
+  }
+}
+
 function rateLimit(key, limit, windowMs) {
   return (req, res, next) => {
     const now = Date.now();
@@ -408,7 +422,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
   const pages={
     discord:{title:'Discord',icon:'◉',category:'Entrada',intro:'Faça parte da comunidade oficial do Exército Brasileiro e acompanhe avisos, treinamentos e atividades.',cards:[['Avisos','Acompanhe comunicados oficiais da comunidade.'],['Treinamentos','Confira as atividades divulgadas pela liderança.'],['Comunidade','Converse com os membros nos canais oficiais.']],action:'Entrar no servidor',url:'https://discord.gg/exercitobielebzinho'},
     regras:{title:'Regras',icon:'≡',category:'Entrada',intro:'Consulte os documentos oficiais diretamente nesta página.',cards:[['Regras Gerais','Leia as orientações completas da organização.'],['Normas e Procedimentos','Confira os procedimentos oficiais aplicáveis aos membros.']],rules:true},
-    entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Selecione o nick do militar e a nova patente. O bot atualizará o cargo no grupo Roblox substituindo automaticamente a patente anterior.',cards:[['1. Nick Roblox','Informe o usuário exato no Roblox.'],['2. Nova Patente','A patente antiga será removida automaticamente.'],['3. Lote','Use o botão "+ Adicionar outra patente" para entregar várias de uma vez.']],deliver:true},
+    entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Selecione o nick do militar e a nova patente. O bot atualizará o cargo no grupo Roblox substituindo automaticamente a patente anterior.',cards:[['Entrega','Informe o usuário Roblox e a nova patente.'],['Revogação','Cargos autorizados podem escolher uma patente de destino entre os Ranks 1 e 15.'],['Lote','Use o botão "+ Adicionar outra patente" para entregar várias de uma vez.']],deliver:true},
     logs:{title:'Logs',icon:'▤',category:'Exército Brasileiro',intro:'Consulte os registros de atividade e alterações realizadas no grupo Roblox.',cards:[['Auditoria Roblox','Os registros são carregados diretamente da auditoria do grupo.'],['Atualização','Use o botão para atualizar os registros mais recentes.']],logs:true},
     rebaixamento:{title:'Rebaixamento',icon:'↓',category:'Exército Brasileiro',intro:'Informe o militar, selecione a patente inferior e registre o motivo do rebaixamento.',cards:[['Autorização','Apenas Rank 12 ou superior pode rebaixar.'],['Hierarquia','Só é possível rebaixar membros abaixo do seu Rank.'],['Registro','A ação também é registrada no Discord quando configurado.']],memberAction:'rebaixar'},
     exilio:{title:'Exílio',icon:'⛨',category:'Exército Brasileiro',intro:'Remova um membro do grupo Roblox. O exílio não é a mesma coisa que o banimento.',cards:[['Autorização','Apenas Rank 12 ou superior pode exilar.'],['Hierarquia','Só é possível exilar membros abaixo do seu Rank.'],['Confirmação','Confira o nick e o motivo antes de executar.']],memberAction:'exilio'},
@@ -424,61 +438,63 @@ const channelNavigationScript = `<script id="channel-navigation-script">
   async function mountDeliverUI(section){
     const panel=document.createElement('div');
     panel.className='deliver-panel';
-
-    const list=document.createElement('div');
-    list.className='deliver-list';
-
-    const reasonWrap=document.createElement('div');
-    reasonWrap.className='deliver-field';
-    reasonWrap.innerHTML='<label for="deliver-reason">Motivo / Observação (Opcional - enviado no log do Discord)</label><input id="deliver-reason" class="deliver-input deliver-reason" type="text" maxlength="160" placeholder="Ex: Aprovado no Curso de Formação de Soldados">';
-
-    const actions=document.createElement('div');
-    actions.className='channel-action-row';
-
-    const addBtn=document.createElement('button');
-    addBtn.type='button';
-    addBtn.className='channel-action secondary';
-    addBtn.textContent='+ Adicionar outra patente';
-
-    const submitBtn=document.createElement('button');
-    submitBtn.type='button';
-    submitBtn.className='channel-action';
-    submitBtn.textContent='Entregar patente(s)';
-
-    const resultsBox=document.createElement('div');
-    resultsBox.className='deliver-results';
-
-    actions.append(addBtn,submitBtn);
-    panel.append(list,reasonWrap,actions,resultsBox);
+    const tabs=document.createElement('div');
+    tabs.className='channel-action-row';
+    const deliveryTab=document.createElement('button');
+    deliveryTab.type='button';
+    deliveryTab.className='channel-action';
+    deliveryTab.textContent='Entrega';
+    const revokeTab=document.createElement('button');
+    revokeTab.type='button';
+    revokeTab.className='channel-action secondary';
+    revokeTab.textContent='Revogação';
+    const deliveryView=document.createElement('div');
+    const revokeView=document.createElement('div');
+    revokeView.hidden=true;
+    tabs.append(deliveryTab);
+    panel.append(tabs,deliveryView,revokeView);
     section.append(panel);
-
+    function showTab(which){
+      const isDelivery=which==='delivery';
+      deliveryView.hidden=!isDelivery;
+      revokeView.hidden=isDelivery;
+      deliveryTab.className='channel-action'+(isDelivery?'':' secondary');
+      if(revokeTab.isConnected)revokeTab.className='channel-action'+(!isDelivery?'':' secondary');
+    }
     let availableRoles=[];
     try{
       const res=await fetch('/api/roblox/hierarquia');
       const data=await res.json();
-      if(res.ok&&Array.isArray(data.sections)){
-        data.sections.forEach(sec=>{
-          sec.roles.forEach(r=>{
-            if(r.id&&r.rank>0&&r.rank<255){
-              availableRoles.push({id:r.id,rank:r.rank,name:r.name,section:sec.title});
-            }
-          });
-        });
-      }
+      if(res.ok&&Array.isArray(data.sections))data.sections.forEach(sec=>(sec.roles||[]).forEach(r=>{
+        if(r.id&&r.rank>0&&r.rank<255)availableRoles.push({id:r.id,rank:r.rank,name:r.name,section:sec.title});
+      }));
     }catch(_e){}
-
+    const list=document.createElement('div');
+    list.className='deliver-list';
+    const reasonWrap=document.createElement('div');
+    reasonWrap.className='deliver-field';
+    reasonWrap.innerHTML='<label for="deliver-reason">Motivo / Observação (Opcional - enviado no log do Discord)</label><input id="deliver-reason" class="deliver-input deliver-reason" type="text" maxlength="160" placeholder="Ex: Aprovado no Curso de Formação de Soldados">';
+    const actions=document.createElement('div');
+    actions.className='channel-action-row';
+    const addBtn=document.createElement('button');
+    addBtn.type='button';
+    addBtn.className='channel-action secondary';
+    addBtn.textContent='+ Adicionar outra patente';
+    const submitBtn=document.createElement('button');
+    submitBtn.type='button';
+    submitBtn.className='channel-action';
+    submitBtn.textContent='Entregar patente(s)';
+    const resultsBox=document.createElement('div');
+    resultsBox.className='deliver-results';
+    actions.append(addBtn,submitBtn);
+    deliveryView.append(list,reasonWrap,actions,resultsBox);
     function updateRemoveButtons(){
       const rows=list.querySelectorAll('.deliver-row');
-      rows.forEach(row=>{
-        const btn=row.querySelector('.deliver-remove');
-        if(btn)btn.disabled=rows.length<=1;
-      });
+      rows.forEach(row=>{const btn=row.querySelector('.deliver-remove');if(btn)btn.disabled=rows.length<=1});
     }
-
     function createDeliverRow(){
       const row=document.createElement('div');
       row.className='deliver-row';
-
       const nickField=document.createElement('div');
       nickField.className='deliver-field';
       const nickLabel=document.createElement('label');
@@ -489,59 +505,38 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       nickInput.placeholder='Ex: Soldado_Biel';
       nickInput.required=true;
       nickField.append(nickLabel,nickInput);
-
       const rankField=document.createElement('div');
       rankField.className='deliver-field';
       const rankLabel=document.createElement('label');
-      rankLabel.textContent='Nova Patente (Remove a anterior)';
+      rankLabel.textContent='Nova Patente';
       const rankSelect=document.createElement('select');
       rankSelect.className='deliver-select deliver-rank';
-
-      if(availableRoles.length===0){
+      const defaultOpt=document.createElement('option');
+      defaultOpt.value='';
+      defaultOpt.textContent=availableRoles.length?'Selecione a patente...':'Erro ao carregar patentes do grupo';
+      rankSelect.append(defaultOpt);
+      availableRoles.forEach(role=>{
         const opt=document.createElement('option');
-        opt.value='';
-        opt.textContent='Erro ao carregar patentes do grupo';
+        opt.value=String(role.id);
+        opt.textContent='['+role.rank+'] '+role.name;
         rankSelect.append(opt);
-      }else{
-        const defaultOpt=document.createElement('option');
-        defaultOpt.value='';
-        defaultOpt.textContent='Selecione a patente...';
-        rankSelect.append(defaultOpt);
-        availableRoles.forEach(role=>{
-          const opt=document.createElement('option');
-          opt.value=String(role.id);
-          opt.textContent='['+role.rank+'] '+role.name;
-          rankSelect.append(opt);
-        });
-      }
+      });
       rankField.append(rankLabel,rankSelect);
-
       const removeBtn=document.createElement('button');
       removeBtn.type='button';
       removeBtn.className='deliver-remove';
       removeBtn.textContent='Remover';
-      removeBtn.addEventListener('click',()=>{
-        if(list.children.length>1){
-          row.remove();
-          updateRemoveButtons();
-        }
-      });
-
+      removeBtn.addEventListener('click',()=>{if(list.children.length>1){row.remove();updateRemoveButtons()}});
       row.append(nickField,rankField,removeBtn);
       list.append(row);
       updateRemoveButtons();
     }
-
     createDeliverRow();
-
     addBtn.addEventListener('click',()=>createDeliverRow());
-
     submitBtn.addEventListener('click',async()=>{
       resultsBox.replaceChildren();
-      const rows=Array.from(list.querySelectorAll('.deliver-row'));
       const items=[];
-
-      for(const row of rows){
+      for(const row of Array.from(list.querySelectorAll('.deliver-row'))){
         const username=row.querySelector('.deliver-nick').value.trim().replace(/^@/,'');
         const roleId=row.querySelector('.deliver-rank').value;
         if(!username||!roleId){
@@ -553,30 +548,17 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         }
         items.push({username,roleId:Number(roleId)});
       }
-
-      let account=null;
-      try{account=JSON.parse(sessionStorage.getItem('ebVerifiedRoblox')||'null')}catch(_e){}
-      const executor=account&&account.username?account.username:'Desconhecido';
       const reason=document.getElementById('deliver-reason').value.trim();
-
       submitBtn.disabled=true;
       submitBtn.textContent='Entregando pelo bot...';
-
       try{
-        const res=await fetch('/api/roblox/patentes/entregar',{
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({items,executor,reason})
-        });
+        const res=await fetch('/api/roblox/patentes/entregar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items,reason})});
         const data=await res.json();
         if(!res.ok)throw new Error(data.error||'Falha ao processar entrega de patentes.');
-
         (data.results||[]).forEach(item=>{
           const div=document.createElement('div');
           div.className='deliver-result-item '+(item.success?'ok':'err');
-          div.textContent=item.success
-            ? '✓ @'+item.username+': patente anterior ('+item.oldRole+') removida e alterada para '+item.newRole+'.'
-            : '✕ @'+item.username+': '+item.error;
+          div.textContent=item.success?'✓ @'+item.username+': patente alterada de '+item.oldRole+' para '+item.newRole+'.':'✕ @'+item.username+': '+item.error;
           resultsBox.append(div);
         });
       }catch(error){
@@ -589,6 +571,97 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         submitBtn.textContent='Entregar patente(s)';
       }
     });
+    let revokeAllowed=false;
+    try{
+      const permissionResponse=await fetch('/api/roblox/revogacao/permissao',{headers:{Accept:'application/json'}});
+      const permission=await permissionResponse.json().catch(()=>({}));
+      revokeAllowed=permissionResponse.ok&&permission.allowed===true;
+    }catch(_e){}
+    if(revokeAllowed){
+      tabs.append(revokeTab);
+      const intro=document.createElement('p');
+      intro.className='channel-footnote';
+      intro.textContent='Informe o militar e escolha a patente de destino entre os Ranks 1 e 15.';
+      const usernameWrap=document.createElement('div');
+      usernameWrap.className='deliver-field';
+      const usernameLabel=document.createElement('label');
+      usernameLabel.textContent='Nick no Roblox';
+      const usernameInput=document.createElement('input');
+      usernameInput.className='deliver-input';
+      usernameInput.maxLength=20;
+      usernameInput.placeholder='Ex: Soldado_Biel';
+      usernameWrap.append(usernameLabel,usernameInput);
+      const roleWrap=document.createElement('div');
+      roleWrap.className='deliver-field';
+      const roleLabel=document.createElement('label');
+      roleLabel.textContent='Patente de destino (Rank 1 a 15)';
+      const roleSelect=document.createElement('select');
+      roleSelect.className='deliver-select';
+      const placeholder=document.createElement('option');
+      placeholder.value='';
+      placeholder.textContent='Selecione a patente...';
+      roleSelect.append(placeholder);
+      availableRoles.filter(role=>role.rank>=1&&role.rank<=15).sort((a,b)=>a.rank-b.rank).forEach(role=>{
+        const option=document.createElement('option');
+        option.value=String(role.id);
+        option.textContent='['+role.rank+'] '+role.name;
+        roleSelect.append(option);
+      });
+      roleWrap.append(roleLabel,roleSelect);
+      const reasonWrap2=document.createElement('div');
+      reasonWrap2.className='deliver-field';
+      const reasonLabel=document.createElement('label');
+      reasonLabel.textContent='Motivo da revogação';
+      const reasonInput=document.createElement('input');
+      reasonInput.className='deliver-input';
+      reasonInput.maxLength=160;
+      reasonInput.placeholder='Informe o motivo';
+      reasonWrap2.append(reasonLabel,reasonInput);
+      const revokeButton=document.createElement('button');
+      revokeButton.type='button';
+      revokeButton.className='channel-action';
+      revokeButton.textContent='Confirmar revogação';
+      const revokeResults=document.createElement('div');
+      revokeResults.className='deliver-results';
+      revokeView.append(intro,usernameWrap,roleWrap,reasonWrap2,revokeButton,revokeResults);
+      revokeTab.addEventListener('click',()=>showTab('revoke'));
+      deliveryTab.addEventListener('click',()=>showTab('delivery'));
+      revokeButton.addEventListener('click',async()=>{
+        revokeResults.replaceChildren();
+        const username=usernameInput.value.trim().replace(/^@/,'');
+        const roleId=roleSelect.value;
+        const reason=reasonInput.value.trim();
+        if(!username||!roleId||!reason){
+          const err=document.createElement('div');
+          err.className='deliver-result-item err';
+          err.textContent='Preencha o nick, a patente de destino e o motivo da revogação.';
+          revokeResults.append(err);
+          return;
+        }
+        revokeButton.disabled=true;
+        revokeButton.textContent='Revogando patente...';
+        try{
+          const response=await fetch('/api/roblox/patentes/revogar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,roleId:Number(roleId),reason})});
+          const data=await response.json();
+          if(!response.ok)throw new Error(data.error||'Não foi possível revogar a patente.');
+          const ok=document.createElement('div');
+          ok.className='deliver-result-item ok';
+          ok.textContent='✓ @'+data.username+': patente alterada de '+data.oldRole+' para '+data.newRole+'.';
+          revokeResults.append(ok);
+          usernameInput.value='';
+          roleSelect.value='';
+          reasonInput.value='';
+        }catch(error){
+          const err=document.createElement('div');
+          err.className='deliver-result-item err';
+          err.textContent=error.message;
+          revokeResults.append(err);
+        }finally{
+          revokeButton.disabled=false;
+          revokeButton.textContent='Confirmar revogação';
+        }
+      });
+    }
   }
 
   async function mountMemberActionUI(section, action){
@@ -712,7 +785,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     const filter=document.createElement('select');
     filter.className='channel-input';
     filter.setAttribute('aria-label','Filtrar tipo de registro');
-    [['','Todas as atividades'],['GroupMemberRoleChange','Alteração de patente'],['GroupMemberJoin','Entrada no grupo'],['GroupMemberLeave','Saída do grupo'],['GroupMemberKick','Expulsão'],['GroupMemberBan','Banimento']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;filter.append(option)});
+    [['','Todas as atividades'],['ChangeRank','Alteração de patente'],['JoinGroup','Entrada no grupo'],['LeaveGroup','Saída do grupo'],['RemoveMember','Remoção de membro'],['BanMember','Banimento'],['UnbanMember','Remoção de banimento'],['AssignRole','Cargo atribuído'],['UnassignRole','Cargo removido'],['PostStatus','Aviso do grupo'],['ChangeOwner','Alteração de proprietário']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;filter.append(option)});
     const refresh=document.createElement('button');
     refresh.type='button';
     refresh.className='channel-action';
@@ -727,7 +800,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     section.append(panel);
     let cursor=null;
     let loading=false;
-    const labels={GroupMemberRoleChange:'Alteração de patente',GroupMemberJoin:'Entrada no grupo',GroupMemberLeave:'Saída do grupo',GroupMemberKick:'Membro expulso',GroupMemberBan:'Membro banido',GroupMemberUnban:'Banimento removido',GroupShoutChange:'Aviso do grupo alterado',GroupFundsTransfer:'Transferência de fundos'};
+    const labels={ChangeRank:'Alteração de patente',JoinGroup:'Entrada no grupo',LeaveGroup:'Saída do grupo',RemoveMember:'Membro removido',BanMember:'Membro banido',UnbanMember:'Banimento removido',AssignRole:'Cargo atribuído',UnassignRole:'Cargo removido',PostStatus:'Aviso do grupo publicado',ChangeOwner:'Proprietário alterado',SpendGroupFunds:'Gastos de fundos',UpdateRolesetRank:'Patente de cargo atualizada',UpdateRolesetData:'Dados de cargo atualizados',UpdateRoleSetPosition:'Posição de cargo atualizada',PublishAnnouncement:'Aviso publicado',DeleteAnnouncement:'Aviso removido'};
     function humanize(value){return String(value||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase())}
     function describe(value){
       if(value===null||value===undefined||value==='')return '';
@@ -778,7 +851,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
           const actorRole=entry.actor&&entry.actor.role&&(entry.actor.role.name||entry.actor.role.displayName)||entry.actorRole&&entry.actorRole.name;
           const description=describe(entry.description||entry.changeDescription||entry.details||entry.newRole||entry.oldRole||entry.metadata);
           const targetUser=entry.user||entry.target||entry.affectedUser||entry.member||{};
-          const target=targetUser.username||targetUser.displayName||targetUser.name||entry.userId||entry.targetUserId||'';
+          const target=targetUser.username||targetUser.displayName||targetUser.name||(entry.description&&(entry.description.TargetName||entry.description.targetName))||entry.userId||entry.targetUserId||'';
           const created=entry.created||entry.createdAt||entry.timestamp||entry.createTime||entry.createdOn||'';
           const dateInput=typeof created==='number'&&created<1000000000000?created*1000:created;
           const parsedDate=dateInput?new Date(dateInput):null;
@@ -955,6 +1028,56 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
   }
 
   res.json({ results });
+});
+
+app.get("/api/roblox/revogacao/permissao", requireAuth, async (req, res) => {
+  try {
+    const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
+    return res.json({ allowed: !!membership.isGroupMember && REVOCATION_AUTHORIZED_RANKS.has(Number(membership.roleRank)), rank: membership.roleRank });
+  } catch (_error) {
+    return res.status(502).json({ error: "Não foi possível validar seu cargo no grupo Roblox." });
+  }
+});
+
+app.post("/api/roblox/patentes/revogar", requireAuth, requireRevocationPermission, async (req, res) => {
+  const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
+  const targetRoleId = Number(req.body.roleId);
+  const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
+  if (!reason) return res.status(400).json({ error: "Informe o motivo da revogação." });
+  try {
+    const roles = await getGroupRoles();
+    const targetRole = roles.find((role) => role.id === targetRoleId);
+    if (!targetRole || targetRole.rank < 1 || targetRole.rank > 15) return res.status(400).json({ error: "A patente de destino deve estar entre os Ranks 1 e 15." });
+    if (!req.actorMembership || targetRole.rank >= req.actorMembership.roleRank) return res.status(403).json({ error: "Você não pode atribuir uma patente igual ou superior ao seu próprio Rank." });
+    const user = await getRobloxUser(username);
+    if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
+    const membership = await getGroupMembership(user.id, user.name);
+    if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
+    await setRobloxGroupRole(user.id, targetRole.id);
+    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+      try {
+        const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
+        if (channel && channel.isTextBased()) {
+          const embed = new EmbedBuilder()
+            .setColor(0xe0a33a)
+            .setTitle("Revogação de Patente Realizada")
+            .setDescription("• **" + user.name + "**: " + (membership.roleName || "Sem patente") + " ➔ " + targetRole.name)
+            .addFields(
+              { name: "Responsável", value: req.robloxSession.username, inline: true },
+              { name: "Motivo", value: reason, inline: true }
+            )
+            .setTimestamp();
+          await channel.send({ embeds: [embed] });
+        }
+      } catch (err) {
+        console.error("Erro ao enviar log de revogação no Discord:", err.message);
+      }
+    }
+    return res.json({ success: true, username: user.name, oldRole: membership.roleName || "Sem patente", newRole: targetRole.name });
+  } catch (error) {
+    return res.status(502).json({ error: error.message || "Não foi possível concluir a revogação." });
+  }
 });
 
 app.get("/api/roblox/logs", requireAuth, requireActionRank(9, "consultar os logs"), async (req, res) => {
