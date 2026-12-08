@@ -123,26 +123,27 @@ function requireAuth(req, res, next) {
   next();
 }
 
-function requireActionRank(minRank, actionName) {
-  return async (req, res, next) => {
-    try {
-      const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
-      if (!membership.isGroupMember) {
-        return res.status(403).json({ error: "Você precisa fazer parte do grupo Roblox para executar esta ação." });
-      }
-      if (membership.roleRank < minRank || membership.roleRank > 255) {
-        return res.status(403).json({ error: "Seu Rank não tem permissão para " + actionName + ". Rank mínimo: " + minRank + "." });
-      }
-      req.actorMembership = membership;
-      next();
-    } catch (_error) {
-      return res.status(502).json({ error: "Não foi possível validar seu Rank no grupo Roblox." });
-    }
-  };
-}
-
 async function requirePatentePermission(req, res, next) {
-  return requireActionRank(9, "entregar patentes")(req, res, next);
+  const minRankValue = String(process.env.ROBLOX_PATENTE_MIN_RANK || "").trim();
+  if (!/^\d+$/.test(minRankValue)) {
+    return res.status(503).json({ error: "A entrega de patentes está bloqueada: configure ROBLOX_PATENTE_MIN_RANK com um valor entre 0 e 255." });
+  }
+
+  const minRank = Number(minRankValue);
+  if (minRank < 0 || minRank > 255) {
+    return res.status(503).json({ error: "ROBLOX_PATENTE_MIN_RANK precisa estar entre 0 e 255." });
+  }
+
+  const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
+  if (!membership.isGroupMember) {
+    return res.status(403).json({ error: "Não foi possível confirmar sua participação no grupo Roblox. Entre no grupo e tente novamente." });
+  }
+
+  if (membership.roleRank < minRank || membership.roleRank > 255) {
+    return res.status(403).json({ error: "Seu Rank no grupo não tem permissão para entregar patentes. Rank mínimo: " + minRank + "." });
+  }
+
+  next();
 }
 
 function rateLimit(key, limit, windowMs) {
@@ -263,115 +264,6 @@ async function setRobloxGroupRole(userId, roleId) {
 }
 
 
-async function robloxBotRequest(method, endpoint, body) {
-  const cookie = process.env.ROBLOX_BOT_COOKIE;
-  if (!cookie) throw new Error("ROBLOX_BOT_COOKIE não configurado no servidor.");
-  const headers = { "Cookie": ".ROBLOSECURITY=" + cookie };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const options = { method, headers, signal: AbortSignal.timeout(12000) };
-  if (body !== undefined) options.body = JSON.stringify(body);
-  let response = await fetch(endpoint, options);
-  if (response.status === 403 && method !== "GET") {
-    const csrfToken = response.headers.get("x-csrf-token");
-    if (csrfToken) {
-      headers["x-csrf-token"] = csrfToken;
-      response = await fetch(endpoint, options);
-    }
-  }
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    const message = data.errors && data.errors[0] && data.errors[0].message;
-    throw new Error(message || "A Roblox recusou a operação (HTTP " + response.status + "). Confira as permissões da conta bot.");
-  }
-  return response.status === 204 ? {} : response.json().catch(() => ({}));
-}
-
-async function removeRobloxGroupMember(userId) {
-  const endpoint = "https://groups.roblox.com/v1/groups/" + ROBLOX_GROUP_ID + "/users/" + encodeURIComponent(userId);
-  return robloxBotRequest("DELETE", endpoint);
-}
-
-async function banRobloxGroupMember(userId) {
-  const endpoint = "https://groups.roblox.com/v1/groups/" + ROBLOX_GROUP_ID + "/bans/" + encodeURIComponent(userId);
-  return robloxBotRequest("POST", endpoint);
-}
-
-async function processMemberAction(req, res, action) {
-  const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
-  const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
-  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
-    return res.status(400).json({ error: "Informe um nick Roblox válido." });
-  }
-
-  try {
-    const user = await getRobloxUser(username);
-    if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
-    const membership = await getGroupMembership(user.id, user.name);
-    if (!membership.isGroupMember) {
-      return res.status(400).json({ error: "Este usuário não faz parte do grupo." });
-    }
-    if (req.actorMembership.roleRank <= membership.roleRank) {
-      return res.status(403).json({ error: "Você só pode executar esta ação em membros com Rank inferior ao seu." });
-    }
-
-    let resultMessage = "";
-    if (action === "rebaixar") {
-      const targetRoleId = Number(req.body.roleId);
-      const roles = await getGroupRoles();
-      const targetRole = roles.find((role) => role.id === targetRoleId);
-      if (!targetRole || targetRole.rank <= 0 || targetRole.rank >= membership.roleRank || targetRole.rank >= req.actorMembership.roleRank) {
-        return res.status(400).json({ error: "Selecione uma patente válida, inferior à atual do militar e à sua própria patente." });
-      }
-      if (targetRole.rank >= membership.roleRank) {
-        return res.status(400).json({ error: "O rebaixamento precisa ser para uma patente inferior à atual." });
-      }
-      if (targetRole.rank <= membership.roleRank) {
-        results.push({ username: user.name, success: false, error: "A nova patente precisa ser superior à patente atual." });
-        continue;
-      }
-      if (!req.actorMembership || targetRole.rank >= req.actorMembership.roleRank) {
-        results.push({ username: user.name, success: false, error: "Você só pode entregar patentes inferiores ao seu próprio Rank." });
-        continue;
-      }
-
-      await setRobloxGroupRole(user.id, targetRole.id);
-      resultMessage = "@" + user.name + " foi rebaixado de " + membership.roleName + " para " + targetRole.name + ".";
-    } else if (action === "exilio") {
-      await removeRobloxGroupMember(user.id);
-      resultMessage = "@" + user.name + " foi exilado do grupo.";
-    } else if (action === "ban") {
-      await banRobloxGroupMember(user.id);
-      resultMessage = "@" + user.name + " foi banido do grupo.";
-    } else {
-      return res.status(400).json({ error: "Ação inválida." });
-    }
-
-    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
-      try {
-        const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
-        if (channel && channel.isTextBased()) {
-          const embed = new EmbedBuilder()
-            .setColor(action === "ban" ? 0xff6b6b : action === "exilio" ? 0xffa34d : 0x42f59b)
-            .setTitle("Registro de " + (action === "rebaixar" ? "Rebaixamento" : action === "exilio" ? "Exílio" : "Banimento"))
-            .setDescription(resultMessage)
-            .addFields(
-              { name: "Responsável", value: req.robloxSession.username, inline: true },
-              { name: "Motivo", value: reason || "Não informado", inline: true }
-            )
-            .setTimestamp();
-          await channel.send({ embeds: [embed] });
-        }
-      } catch (error) {
-        console.error("Falha ao enviar registro ao Discord:", error.message);
-      }
-    }
-    return res.json({ success: true, message: resultMessage });
-  } catch (error) {
-    return res.status(502).json({ error: error.message || "Não foi possível concluir a ação na Roblox." });
-  }
-}
-
-
 const publicNavigationStyles = `<style id="eb-public-navigation-styles">
 .eb-public-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px max(5%,calc((100% - 1120px)/2));border-bottom:1px solid #ffffff18;background:#0b100ecc}
 .eb-public-nav .eb-brand{color:#f3f7f4;font-size:14px;font-weight:900;letter-spacing:1px;text-decoration:none}
@@ -409,7 +301,6 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     ]},
     {title:'Exército Brasileiro',channels:[
       {name:'Entregar',icon:'✦',key:'entregar'},
-      {name:'Logs',icon:'▤',key:'logs'},
       {name:'Hierarquia',icon:'♧',key:'hierarquia'},
       {name:'Rebaixamento',icon:'↓',key:'rebaixamento'},
       {name:'Exílio',icon:'⛨',key:'exilio'},
@@ -421,10 +312,9 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     discord:{title:'Discord',icon:'◉',category:'Entrada',intro:'Faça parte da comunidade oficial do Exército Brasileiro e acompanhe avisos, treinamentos e atividades.',cards:[['Avisos','Acompanhe comunicados oficiais da comunidade.'],['Treinamentos','Confira as atividades divulgadas pela liderança.'],['Comunidade','Converse com os membros nos canais oficiais.']],action:'Entrar no servidor',url:'https://discord.gg/exercitobielebzinho'},
     regras:{title:'Regras',icon:'≡',category:'Entrada',intro:'Consulte os documentos oficiais diretamente nesta página.',cards:[['Regras Gerais','Leia as orientações completas da organização.'],['Normas e Procedimentos','Confira os procedimentos oficiais aplicáveis aos membros.']],rules:true},
     entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Selecione o nick do militar e a nova patente. O bot atualizará o cargo no grupo Roblox substituindo automaticamente a patente anterior.',cards:[['1. Nick Roblox','Informe o usuário exato no Roblox.'],['2. Nova Patente','A patente antiga será removida automaticamente.'],['3. Lote','Use o botão "+ Adicionar outra patente" para entregar várias de uma vez.']],deliver:true},
-    logs:{title:'Logs',icon:'▤',category:'Exército Brasileiro',intro:'Consulte os registros de atividade e alterações realizadas no grupo Roblox.',cards:[['Auditoria Roblox','Os registros são carregados diretamente da auditoria do grupo.'],['Atualização','Use o botão para atualizar os registros mais recentes.']],logs:true},
-    rebaixamento:{title:'Rebaixamento',icon:'↓',category:'Exército Brasileiro',intro:'Informe o militar, selecione a patente inferior e registre o motivo do rebaixamento.',cards:[['Autorização','Apenas Rank 12 ou superior pode rebaixar.'],['Hierarquia','Só é possível rebaixar membros abaixo do seu Rank.'],['Registro','A ação também é registrada no Discord quando configurado.']],memberAction:'rebaixar'},
-    exilio:{title:'Exílio',icon:'⛨',category:'Exército Brasileiro',intro:'Remova um membro do grupo Roblox. O exílio não é a mesma coisa que o banimento.',cards:[['Autorização','Apenas Rank 12 ou superior pode exilar.'],['Hierarquia','Só é possível exilar membros abaixo do seu Rank.'],['Confirmação','Confira o nick e o motivo antes de executar.']],memberAction:'exilio'},
-    ban:{title:'Ban',icon:'※',category:'Exército Brasileiro',intro:'Aplique um banimento de membro no grupo Roblox. O banimento impede que a conta volte a entrar no grupo enquanto a restrição estiver ativa.',cards:[['Autorização','Apenas Rank 17 ou superior pode banir.'],['Hierarquia','Só é possível banir membros abaixo do seu Rank.'],['Confirmação','Confira o nick e o motivo antes de executar.']],memberAction:'ban'}
+    rebaixamento:{title:'Rebaixamento',icon:'↓',category:'Exército Brasileiro',intro:'Área informativa para consultar procedimentos de rebaixamento de patente.',cards:[['Autorização','Confirme a decisão da liderança.'],['Dados','Tenha usuário, patente e motivo.'],['Registro','Atualize os registros oficiais após a autorização.']],note:'Siga sempre os procedimentos e autorizações oficiais.'},
+    exilio:{title:'Exílio',icon:'⛨',category:'Exército Brasileiro',intro:'Consulte orientações gerais sobre exílio e encaminhe dúvidas aos responsáveis.',cards:[['Análise','Reúna os dados relevantes.'],['Autorização','Confirme a decisão da liderança.'],['Procedimento','Siga as regras oficiais da organização.']],note:'Esta página não executa ações no grupo automaticamente.'},
+    ban:{title:'Ban',icon:'※',category:'Exército Brasileiro',intro:'Aqui será uma seção de banimentos que ainda está em desenvolvimento, logo logo estará feito.',cards:[['Análise','Bom, é preciso as comprovações suficientes para conseguir fazer o relatório de Ban'],['Autorização','Confirme a decisão da liderança.'],['Procedimento','Siga as regras oficiais da organização.']],note:'Esta página não executa ações no grupo automaticamente.'}
   };
 
   let inicioHTML=null;
@@ -603,201 +493,8 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     });
   }
 
-  async function mountMemberActionUI(section, action){
-    const panel=document.createElement('div');
-    panel.className='deliver-panel';
-    const usernameWrap=document.createElement('div');
-    usernameWrap.className='deliver-field';
-    const usernameLabel=document.createElement('label');
-    usernameLabel.textContent='Nick no Roblox';
-    const usernameInput=document.createElement('input');
-    usernameInput.className='deliver-input';
-    usernameInput.placeholder='Ex: Soldado_Biel';
-    usernameInput.maxLength=20;
-    usernameWrap.append(usernameLabel,usernameInput);
-    panel.append(usernameWrap);
-
-    let roleSelect=null;
-    if(action==='rebaixar'){
-      const roleWrap=document.createElement('div');
-      roleWrap.className='deliver-field';
-      const roleLabel=document.createElement('label');
-      roleLabel.textContent='Nova patente inferior';
-      roleSelect=document.createElement('select');
-      roleSelect.className='deliver-select';
-      const placeholder=document.createElement('option');
-      placeholder.value='';
-      placeholder.textContent='Carregando patentes...';
-      roleSelect.append(placeholder);
-      roleWrap.append(roleLabel,roleSelect);
-      panel.append(roleWrap);
-      try{
-        const response=await fetch('/api/roblox/hierarquia');
-        const data=await response.json();
-        roleSelect.replaceChildren();
-        const first=document.createElement('option');
-        first.value='';
-        first.textContent='Selecione a patente...';
-        roleSelect.append(first);
-        (data.sections||[]).forEach(sec=>(sec.roles||[]).forEach(role=>{
-          if(role.id&&role.rank>0&&role.rank<255){
-            const option=document.createElement('option');
-            option.value=String(role.id);
-            option.textContent='['+role.rank+'] '+role.name;
-            roleSelect.append(option);
-          }
-        }));
-      }catch(_error){
-        roleSelect.replaceChildren();
-        const option=document.createElement('option');
-        option.value='';
-        option.textContent='Não foi possível carregar as patentes';
-        roleSelect.append(option);
-      }
-    }
-
-    const reasonWrap=document.createElement('div');
-    reasonWrap.className='deliver-field';
-    const reasonLabel=document.createElement('label');
-    reasonLabel.textContent='Motivo / Observação';
-    const reasonInput=document.createElement('input');
-    reasonInput.className='deliver-input';
-    reasonInput.maxLength=160;
-    reasonInput.placeholder='Informe o motivo da ação';
-    reasonWrap.append(reasonLabel,reasonInput);
-    const actions=document.createElement('div');
-    actions.className='channel-action-row';
-    const submit=document.createElement('button');
-    submit.type='button';
-    submit.className='channel-action';
-    submit.textContent=action==='rebaixar'?'Confirmar rebaixamento':action==='exilio'?'Confirmar exílio':'Confirmar banimento';
-    const result=document.createElement('div');
-    result.className='deliver-results';
-    actions.append(submit);
-    panel.append(reasonWrap,actions,result);
-    section.append(panel);
-
-    submit.addEventListener('click',async()=>{
-      result.replaceChildren();
-      const username=usernameInput.value.trim().replace(/^@/,'');
-      if(!username||(roleSelect&&!roleSelect.value)){
-        const error=document.createElement('div');
-        error.className='deliver-result-item err';
-        error.textContent='Preencha o nick e selecione a patente, quando solicitado.';
-        result.append(error);
-        return;
-      }
-      const confirmed=window.confirm('Confirma '+(action==='rebaixar'?'o rebaixamento':action==='exilio'?'o exílio':'o banimento')+' de @'+username+'?');
-      if(!confirmed)return;
-      submit.disabled=true;
-      submit.textContent='Processando...';
-      try{
-        const payload={username,reason:reasonInput.value.trim()};
-        if(roleSelect)payload.roleId=Number(roleSelect.value);
-        const response=await fetch('/api/roblox/'+(action==='rebaixar'?'patentes/rebaixar':action==='exilio'?'membros/exilar':'membros/banir'),{
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(payload)
-        });
-        const data=await response.json();
-        if(!response.ok)throw new Error(data.error||'Não foi possível executar a ação.');
-        const ok=document.createElement('div');
-        ok.className='deliver-result-item ok';
-        ok.textContent='✓ '+data.message;
-        result.append(ok);
-        usernameInput.value='';
-        reasonInput.value='';
-      }catch(error){
-        const err=document.createElement('div');
-        err.className='deliver-result-item err';
-        err.textContent=error.message;
-        result.append(err);
-      }finally{
-        submit.disabled=false;
-        submit.textContent=action==='rebaixar'?'Confirmar rebaixamento':action==='exilio'?'Confirmar exílio':'Confirmar banimento';
-      }
-    });
-  }
-
-  async function mountLogsUI(section){
-    const panel=document.createElement('div');
-    panel.className='deliver-panel';
-    const actions=document.createElement('div');
-    actions.className='channel-action-row';
-    const refresh=document.createElement('button');
-    refresh.type='button';
-    refresh.className='channel-action';
-    refresh.textContent='Atualizar logs';
-    const list=document.createElement('div');
-    list.className='deliver-results';
-    const status=document.createElement('p');
-    status.className='channel-footnote';
-    status.textContent='Os registros são consultados na auditoria oficial do grupo Roblox.';
-    actions.append(refresh);
-    panel.append(actions,status,list);
-    section.append(panel);
-    let cursor=null;
-    let loading=false;
-    async function loadLogs(reset){
-      if(loading)return;
-      loading=true;
-      refresh.disabled=true;
-      refresh.textContent='Carregando...';
-      if(reset){cursor=null;list.replaceChildren()}
-      try{
-        const query=new URLSearchParams({limit:'50',sortOrder:'Desc'});
-        if(cursor)query.set('cursor',cursor);
-        const response=await fetch('/api/roblox/logs?'+query.toString());
-        const data=await response.json();
-        if(!response.ok)throw new Error(data.error||'Não foi possível carregar os logs.');
-        const entries=Array.isArray(data.data)?data.data:[];
-        if(!entries.length&&reset){
-          const empty=document.createElement('div');
-          empty.className='deliver-result-item';
-          empty.textContent='Nenhum registro foi retornado pela auditoria do grupo.';
-          list.append(empty);
-        }
-        entries.forEach(entry=>{
-          const card=document.createElement('article');
-          card.className='channel-info-card';
-          const title=document.createElement('strong');
-          title.textContent=String(entry.actionType||entry.action||'Ação do grupo');
-          const details=document.createElement('span');
-          const actor=entry.actor&&entry.actor.user&&entry.actor.user.username?entry.actor.user.username:entry.actor&&entry.actor.username?entry.actor.username:'Responsável não informado';
-          const target=entry.description||entry.changeDescription||entry.user&&entry.user.username||'Detalhes não disponíveis';
-          const date=entry.created?new Date(entry.created).toLocaleString('pt-BR'):entry.timestamp?new Date(entry.timestamp).toLocaleString('pt-BR'):'Data não informada';
-          details.textContent='Responsável: '+actor+' · '+String(target)+' · '+date;
-          card.append(title,details);
-          list.append(card);
-        });
-        cursor=data.nextPageCursor||null;
-        status.textContent='Registros exibidos: '+entries.length+'. '+(cursor?'Há mais registros disponíveis.':'Você chegou ao fim dos registros retornados.');
-        let more=panel.querySelector('.logs-more');
-        if(more)more.remove();
-        if(cursor){
-          more=document.createElement('button');
-          more.type='button';
-          more.className='channel-action secondary logs-more';
-          more.textContent='Carregar mais';
-          more.addEventListener('click',()=>loadLogs(false));
-          actions.append(more);
-        }
-      }catch(error){
-        status.textContent=error.message;
-      }finally{
-        loading=false;
-        refresh.disabled=false;
-        refresh.textContent='Atualizar logs';
-      }
-    }
-    refresh.addEventListener('click',()=>loadLogs(true));
-    await loadLogs(true);
-  }
-
   function renderChannel(key){const page=pages[key];if(!page)return;saveInicio();setActive(key);dashboard.replaceChildren();const heading=document.createElement('h1');heading.className='page-title';const icon=document.createElement('span');icon.className='home-icon';icon.textContent=page.icon;heading.append(icon,document.createTextNode(page.title));const underline=document.createElement('div');underline.className='underline';const section=document.createElement('section');section.className='channel-page';const eyebrow=document.createElement('p');eyebrow.className='channel-eyebrow';eyebrow.textContent=page.category;const title=document.createElement('h2');title.textContent=page.title;const intro=document.createElement('p');intro.className='channel-page-intro';intro.textContent=page.intro;section.append(eyebrow,title,intro);const grid=document.createElement('div');grid.className='channel-info-grid';page.cards.forEach(item=>grid.append(card(item[0],item[1])));section.append(grid);
     if(page.deliver){mountDeliverUI(section)}
-    if(page.memberAction){mountMemberActionUI(section,page.memberAction)}
-    if(page.logs){mountLogsUI(section)}
     if(page.rules){const docs=[{name:'Regras Gerais',url:'https://docs.google.com/document/d/1t1sc1MhtWPk0JshnKp77r7xgGs5CNdW6Ya38fL6viL8/preview'},{name:'Normas e Procedimentos',url:'https://docs.google.com/document/d/1Ab22KKMeZf_mpGNEM2L9RTGLKSuReiIi0PirTZ3ltug/preview'}];const shell=document.createElement('div');shell.className='rules-document-shell';const tabs=document.createElement('div');tabs.className='rules-document-tabs';const wrap=document.createElement('div');wrap.className='rules-document-frame-wrap';const frame=document.createElement('iframe');frame.className='rules-document-frame';frame.title=docs[0].name;frame.loading='lazy';frame.src=docs[0].url;docs.forEach((doc,index)=>{const tab=document.createElement('button');tab.type='button';tab.className='rules-document-tab'+(index===0?' active':'');tab.textContent=doc.name;tab.addEventListener('click',()=>{tabs.querySelectorAll('.rules-document-tab').forEach(item=>item.classList.remove('active'));tab.classList.add('active');frame.title=doc.name;frame.src=doc.url});tabs.append(tab)});wrap.append(frame);shell.append(tabs,wrap);section.append(shell)}
     if(page.action){const row=document.createElement('div');row.className='channel-action-row';const action=document.createElement('button');action.type='button';action.className='channel-action';action.textContent=page.action;action.addEventListener('click',()=>window.open(page.url,'_blank','noopener,noreferrer'));row.append(action);section.append(row)}
     if(page.note){const note=document.createElement('div');note.className='channel-footnote';note.textContent=page.note;section.append(note)}dashboard.append(heading,underline,section)}
@@ -918,36 +615,6 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
   }
 
   res.json({ results });
-});
-
-app.get("/api/roblox/logs", requireAuth, requireActionRank(9, "consultar os logs"), async (req, res) => {
-  try {
-    const cookie = process.env.ROBLOX_BOT_COOKIE;
-    if (!cookie) return res.status(503).json({ error: "ROBLOX_BOT_COOKIE não configurado no servidor." });
-    const endpoint = new URL("https://groups.roblox.com/v1/groups/" + ROBLOX_GROUP_ID + "/audit-log");
-    const limit = ["10", "25", "50", "100"].includes(String(req.query.limit)) ? String(req.query.limit) : "50";
-    endpoint.searchParams.set("limit", limit);
-    endpoint.searchParams.set("sortOrder", req.query.sortOrder === "Asc" ? "Asc" : "Desc");
-    if (typeof req.query.cursor === "string" && req.query.cursor.length < 2000) endpoint.searchParams.set("cursor", req.query.cursor);
-    if (typeof req.query.actionType === "string" && req.query.actionType.length < 80) endpoint.searchParams.set("actionType", req.query.actionType);
-    const data = await robloxBotRequest("GET", endpoint.toString());
-    res.set("Cache-Control", "no-store");
-    return res.json(data);
-  } catch (error) {
-    return res.status(502).json({ error: error.message || "Não foi possível consultar a auditoria do grupo. Verifique a permissão View audit logs da conta bot." });
-  }
-});
-
-app.post("/api/roblox/patentes/rebaixar", requireAuth, requireActionRank(12, "rebaixar membros"), async (req, res) => {
-  return processMemberAction(req, res, "rebaixar");
-});
-
-app.post("/api/roblox/membros/exilar", requireAuth, requireActionRank(12, "exilar membros"), async (req, res) => {
-  return processMemberAction(req, res, "exilio");
-});
-
-app.post("/api/roblox/membros/banir", requireAuth, requireActionRank(17, "banir membros"), async (req, res) => {
-  return processMemberAction(req, res, "ban");
 });
 
 app.post("/api/roblox/bio/iniciar", rateLimit("bio-iniciar", 8, 10 * 60 * 1000), async (req, res) => {
