@@ -123,13 +123,26 @@ function requireAuth(req, res, next) {
   next();
 }
 
-function requirePatentePermission(req, res, next) {
-  const allowedIds = String(process.env.ROBLOX_PATENTE_ALLOWED_USER_IDS || "")
-    .split(",").map((id) => id.trim()).filter((id) => /^\d+$/.test(id));
-  if (allowedIds.length === 0) return res.status(503).json({ error: "A entrega de patentes está bloqueada: configure ROBLOX_PATENTE_ALLOWED_USER_IDS no servidor." });
-  if (!allowedIds.includes(String(req.robloxSession.userId))) {
-    return res.status(403).json({ error: "Sua conta Roblox não tem permissão para entregar patentes." });
+async function requirePatentePermission(req, res, next) {
+  const minRankValue = String(process.env.ROBLOX_PATENTE_MIN_RANK || "").trim();
+  if (!/^\d+$/.test(minRankValue)) {
+    return res.status(503).json({ error: "A entrega de patentes está bloqueada: configure ROBLOX_PATENTE_MIN_RANK com um valor entre 0 e 255." });
   }
+
+  const minRank = Number(minRankValue);
+  if (minRank < 0 || minRank > 255) {
+    return res.status(503).json({ error: "ROBLOX_PATENTE_MIN_RANK precisa estar entre 0 e 255." });
+  }
+
+  const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
+  if (!membership.isGroupMember) {
+    return res.status(403).json({ error: "Não foi possível confirmar sua participação no grupo Roblox. Entre no grupo e tente novamente." });
+  }
+
+  if (membership.roleRank < minRank || membership.roleRank > 255) {
+    return res.status(403).json({ error: "Seu Rank no grupo não tem permissão para entregar patentes. Rank mínimo: " + minRank + "." });
+  }
+
   next();
 }
 
