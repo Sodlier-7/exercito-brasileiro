@@ -147,6 +147,21 @@ async function requirePatentePermission(req, res, next) {
 
 const REVOCATION_AUTHORIZED_RANKS = new Set([25, 96, 97, 98, 99, 100, 101, 102, 150, 200, 248, 249, 250, 251, 252, 253, 254, 255]);
 
+const PANEL_AUTHORIZED_RANKS = new Set([150, 200, 253, 254, 255]);
+
+async function requirePanelPermission(req, res, next) {
+  try {
+    const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
+    if (!membership.isGroupMember || !PANEL_AUTHORIZED_RANKS.has(Number(membership.roleRank))) {
+      return res.status(403).json({ error: "Seu cargo não tem autorização para acessar o Painel." });
+    }
+    req.actorMembership = membership;
+    next();
+  } catch (_error) {
+    return res.status(502).json({ error: "Não foi possível validar sua autorização para acessar o Painel." });
+  }
+}
+
 async function requireRevocationPermission(req, res, next) {
   try {
     const membership = await getGroupMembership(req.robloxSession.userId, req.robloxSession.username);
@@ -395,7 +410,7 @@ const publicNavigation = `<header class="eb-public-nav"><a class="eb-brand" href
 const publicFooter = `<footer class="eb-public-footer">Portal do Exército Brasileiro · <a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></footer>`;
 
 const channelNavigationStyles = `<style id="channel-navigation-styles">
-.channel-nav{display:grid;gap:14px;margin-top:22px;width:100%}.channel-category{overflow:hidden;border:1px solid #ffffff10;border-radius:12px;background:#ffffff04}.category-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;padding:12px;color:#dce7df;background:transparent;border:0;text-align:left;font:inherit;font-size:11px;font-weight:900;letter-spacing:1.15px;cursor:pointer}.category-toggle:hover{color:#47ef98;background:#ffffff06}.category-chevron{color:#8f9d94;transition:transform .18s}.category-toggle[aria-expanded="false"] .category-chevron{transform:rotate(-90deg)}.channel-list{display:grid;gap:4px;padding:0 6px 7px}.channel-list[hidden]{display:none}.channel-link{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;color:#bdc9c1;font-size:13px;font-weight:700;text-decoration:none;transition:background .15s,color .15s}.channel-link:hover,.channel-link.active{color:#45ee98;background:#ffffff0c}.channel-icon{width:18px;color:#82948a;text-align:center}.channel-link.active .channel-icon{color:#45ee98}.channel-page{max-width:980px;padding:28px;border:1px solid #16864c88;border-radius:19px;background:linear-gradient(135deg,#142019,#101419)}.channel-page h2{margin:0 0 12px;color:#f1f7f3;font-size:clamp(26px,4vw,36px)}.channel-page-intro{max-width:680px;margin:0;color:#c1c8d4;font-size:15px;line-height:1.75}.channel-eyebrow{margin:0 0 12px;color:#42f59b;font-size:11px;font-weight:900;letter-spacing:2px;text-transform:uppercase}.channel-info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:24px}.channel-info-card{padding:16px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}.channel-info-card strong{display:block;margin-bottom:7px}.channel-info-card span{color:#aebbb3;font-size:13px;line-height:1.6}.rules-document-shell{margin-top:24px;overflow:hidden;border:1px solid #42f59b30;border-radius:18px;background:linear-gradient(145deg,#111b15,#0b100d);box-shadow:0 18px 42px #0003}.rules-document-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;border-bottom:1px solid #ffffff12}.rules-document-heading{display:grid;gap:5px}.rules-document-heading strong{color:#f0f7f2;font-size:16px}.rules-document-heading span{color:#9eafa4;font-size:12px}.rules-theme-toggle{min-height:40px;padding:9px 14px;border:1px solid #ffffff24;border-radius:10px;color:#e9f3ed;background:#ffffff09;font:800 12px Arial,sans-serif;cursor:pointer;white-space:nowrap}.rules-theme-toggle:hover,.rules-theme-toggle.active{border-color:#42f59b80;background:#42f59b16;color:#8efac0}.rules-document-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px;background:#ffffff04}.rules-document-tab{display:grid;gap:5px;min-height:68px;padding:13px 15px;text-align:left;border:1px solid #ffffff14;border-radius:11px;color:#e1ebe4;background:#ffffff05;font:inherit;cursor:pointer}.rules-document-tab strong{font-size:13px}.rules-document-tab span{color:#9eafa4;font-size:11px;font-weight:400}.rules-document-tab.active{border-color:#42f59b80;background:#42f59b12;box-shadow:inset 3px 0 #42f59b}.rules-document-tab.active span{color:#b6d8c3}.rules-document-frame-wrap{height:min(72vh,780px);background:#fff;transition:background .2s}.rules-document-frame-wrap.dark-mode{background:#101713}.rules-document-frame{width:100%;height:100%;border:0;background:#101713}.rules-document-frame.dark-mode{filter:invert(.92) sepia(.24) saturate(.82) hue-rotate(88deg)}.channel-footnote{margin-top:22px;padding:14px 16px;border-left:3px solid #42f59b;border-radius:8px;color:#aebbb3;background:#ffffff08;font-size:13px;line-height:1.65}.channel-action-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}.channel-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:11px 16px;border:1px solid #42f59b;border-radius:11px;color:#09130e;background:#42f59b;font-size:13px;font-weight:900;text-decoration:none;cursor:pointer}.channel-action:disabled{opacity:.6;cursor:wait}.channel-action.secondary{border-color:#ffffff26;color:#e8eee9;background:#ffffff0a}.deliver-panel{margin-top:24px;display:grid;gap:16px}.deliver-list{display:grid;gap:12px}.deliver-row{display:grid;grid-template-columns:1.2fr 1.3fr auto;gap:12px;align-items:end;padding:16px;border:1px solid #ffffff16;border-radius:14px;background:#ffffff05}.deliver-field{display:grid;gap:6px}.deliver-field label{color:#9eb0a5;font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}.deliver-input,.deliver-select{width:100%;padding:12px 14px;border:1px solid #3c4d43;border-radius:10px;color:#f2f7f4;background:#0c120f;font:inherit;font-size:13px;outline:none}.deliver-input:focus,.deliver-select:focus{border-color:#42f59b}.deliver-remove{min-height:43px;padding:0 14px;border:1px solid #ff6b6b44;border-radius:10px;color:#ff9e9e;background:#ff6b6b12;font-weight:800;cursor:pointer}.deliver-remove:disabled{opacity:.3;cursor:not-allowed}.deliver-reason{width:100%}.deliver-results{display:grid;gap:8px;margin-top:12px}.deliver-result-item{padding:11px 14px;border-radius:10px;font-size:13px;line-height:1.5}.deliver-result-item.ok{border:1px solid #42f59b44;background:#42f59b14;color:#8efac0}.deliver-result-item.err{border:1px solid #ff6b6b44;background:#ff6b6b14;color:#ffb4b4}@media(max-width:760px){.channel-page{padding:22px}.rules-document-header{align-items:flex-start;flex-direction:column}.rules-document-tabs{grid-template-columns:1fr}.rules-document-frame-wrap{height:65vh}.deliver-row{grid-template-columns:1fr}}
+.channel-nav{display:grid;gap:14px;margin-top:22px;width:100%}.channel-category{overflow:hidden;border:1px solid #ffffff10;border-radius:12px;background:#ffffff04}.category-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;padding:12px;color:#dce7df;background:transparent;border:0;text-align:left;font:inherit;font-size:11px;font-weight:900;letter-spacing:1.15px;cursor:pointer}.category-toggle:hover{color:#47ef98;background:#ffffff06}.category-chevron{color:#8f9d94;transition:transform .18s}.category-toggle[aria-expanded="false"] .category-chevron{transform:rotate(-90deg)}.channel-list{display:grid;gap:4px;padding:0 6px 7px}.channel-list[hidden]{display:none}.channel-link{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;color:#bdc9c1;font-size:13px;font-weight:700;text-decoration:none;transition:background .15s,color .15s}.channel-link:hover,.channel-link.active{color:#45ee98;background:#ffffff0c}.channel-icon{width:18px;color:#82948a;text-align:center}.channel-link.active .channel-icon{color:#45ee98}.channel-page{max-width:980px;padding:28px;border:1px solid #16864c88;border-radius:19px;background:linear-gradient(135deg,#142019,#101419)}.channel-page h2{margin:0 0 12px;color:#f1f7f3;font-size:clamp(26px,4vw,36px)}.channel-page-intro{max-width:680px;margin:0;color:#c1c8d4;font-size:15px;line-height:1.75}.channel-eyebrow{margin:0 0 12px;color:#42f59b;font-size:11px;font-weight:900;letter-spacing:2px;text-transform:uppercase}.channel-info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:24px}.channel-info-card{padding:16px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}.channel-info-card strong{display:block;margin-bottom:7px}.channel-info-card span{color:#aebbb3;font-size:13px;line-height:1.6}.rules-document-shell{margin-top:24px;overflow:hidden;border:1px solid #42f59b30;border-radius:18px;background:linear-gradient(145deg,#111b15,#0b100d);box-shadow:0 18px 42px #0003}.rules-document-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;border-bottom:1px solid #ffffff12}.rules-document-heading{display:grid;gap:5px}.rules-document-heading strong{color:#f0f7f2;font-size:16px}.rules-document-heading span{color:#9eafa4;font-size:12px}.rules-theme-toggle{min-height:40px;padding:9px 14px;border:1px solid #ffffff24;border-radius:10px;color:#e9f3ed;background:#ffffff09;font:800 12px Arial,sans-serif;cursor:pointer;white-space:nowrap}.rules-theme-toggle:hover,.rules-theme-toggle.active{border-color:#42f59b80;background:#42f59b16;color:#8efac0}.rules-document-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px;background:#ffffff04}.rules-document-tab{display:grid;gap:5px;min-height:68px;padding:13px 15px;text-align:left;border:1px solid #ffffff14;border-radius:11px;color:#e1ebe4;background:#ffffff05;font:inherit;cursor:pointer}.rules-document-tab strong{font-size:13px}.rules-document-tab span{color:#9eafa4;font-size:11px;font-weight:400}.rules-document-tab.active{border-color:#42f59b80;background:#42f59b12;box-shadow:inset 3px 0 #42f59b}.rules-document-tab.active span{color:#b6d8c3}.rules-document-frame-wrap{height:min(72vh,780px);background:#fff;transition:background .2s}.rules-document-frame-wrap.dark-mode{background:#fff}.rules-document-frame{width:100%;height:100%;border:0;background:#fff}.rules-document-frame.dark-mode{filter:none}.channel-footnote{margin-top:22px;padding:14px 16px;border-left:3px solid #42f59b;border-radius:8px;color:#aebbb3;background:#ffffff08;font-size:13px;line-height:1.65}.channel-action-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}.channel-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:11px 16px;border:1px solid #42f59b;border-radius:11px;color:#09130e;background:#42f59b;font-size:13px;font-weight:900;text-decoration:none;cursor:pointer}.channel-action:disabled{opacity:.6;cursor:wait}.channel-action.secondary{border-color:#ffffff26;color:#e8eee9;background:#ffffff0a}.deliver-panel{margin-top:24px;display:grid;gap:16px}.deliver-list{display:grid;gap:12px}.deliver-row{display:grid;grid-template-columns:1.2fr 1.3fr auto;gap:12px;align-items:end;padding:16px;border:1px solid #ffffff16;border-radius:14px;background:#ffffff05}.deliver-field{display:grid;gap:6px}.deliver-field label{color:#9eb0a5;font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}.deliver-input,.deliver-select{width:100%;padding:12px 14px;border:1px solid #3c4d43;border-radius:10px;color:#f2f7f4;background:#0c120f;font:inherit;font-size:13px;outline:none}.deliver-input:focus,.deliver-select:focus{border-color:#42f59b}.deliver-remove{min-height:43px;padding:0 14px;border:1px solid #ff6b6b44;border-radius:10px;color:#ff9e9e;background:#ff6b6b12;font-weight:800;cursor:pointer}.deliver-remove:disabled{opacity:.3;cursor:not-allowed}.deliver-reason{width:100%}.deliver-results{display:grid;gap:8px;margin-top:12px}.deliver-result-item{padding:11px 14px;border-radius:10px;font-size:13px;line-height:1.5}.deliver-result-item.ok{border:1px solid #42f59b44;background:#42f59b14;color:#8efac0}.deliver-result-item.err{border:1px solid #ff6b6b44;background:#ff6b6b14;color:#ffb4b4}@media(max-width:760px){.channel-page{padding:22px}.rules-document-header{align-items:flex-start;flex-direction:column}.rules-document-tabs{grid-template-columns:1fr}.rules-document-frame-wrap{height:65vh}.deliver-row{grid-template-columns:1fr}}
 
 /* Navegação e páginas internas */
 .channel-nav{gap:17px;margin-top:20px}
@@ -502,8 +517,14 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     const deliveryView=document.createElement('div');
     const revokeView=document.createElement('div');
     revokeView.hidden=true;
+    const panelTab=document.createElement('button');
+    panelTab.type='button';
+    panelTab.className='channel-action secondary';
+    panelTab.textContent='Painel';
+    const panelView=document.createElement('div');
+    panelView.hidden=true;
     tabs.append(deliveryTab);
-    panel.append(tabs,deliveryView,revokeView);
+    panel.append(tabs,deliveryView,revokeView,panelView);
     section.append(panel);
     function attachMemberAutocomplete(input){
       const list=document.createElement('div');
@@ -572,10 +593,13 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     }
     function showTab(which){
       const isDelivery=which==='delivery';
+      const isRevoke=which==='revoke';
       deliveryView.hidden=!isDelivery;
-      revokeView.hidden=isDelivery;
+      revokeView.hidden=!isRevoke;
+      panelView.hidden=which!=='panel';
       deliveryTab.className='channel-action'+(isDelivery?'':' secondary');
-      if(revokeTab.isConnected)revokeTab.className='channel-action'+(!isDelivery?'':' secondary');
+      if(revokeTab.isConnected)revokeTab.className='channel-action'+(isRevoke?'':' secondary');
+      if(panelTab.isConnected)panelTab.className='channel-action'+(which==='panel'?'':' secondary');
     }
     let availableRoles=[];
     try{
@@ -761,7 +785,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       revokeButton.textContent='Confirmar revogação';
       const revokeResults=document.createElement('div');
       revokeResults.className='deliver-results';
-      revokeView.append(intro,usernameWrap,roleWrap,reasonWrap2,revokeButton,revokeResults);
+      revokeView.append(usernameWrap,roleWrap,reasonWrap2,revokeButton,revokeResults);
       revokeTab.addEventListener('click',()=>showTab('revoke'));
       deliveryTab.addEventListener('click',()=>showTab('delivery'));
       revokeButton.addEventListener('click',async()=>{
@@ -799,6 +823,98 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         }finally{
           revokeButton.disabled=false;
           revokeButton.textContent='Confirmar revogação';
+        }
+      });
+    }
+    let panelAllowed=false;
+    try{
+      const permissionResponse=await fetch('/api/roblox/painel/permissao',{headers:{Accept:'application/json'}});
+      const permission=await permissionResponse.json().catch(()=>({}));
+      panelAllowed=permissionResponse.ok&&permission.allowed===true;
+    }catch(_e){}
+    if(panelAllowed){
+      tabs.append(panelTab);
+      const panelUserWrap=document.createElement('div');
+      panelUserWrap.className='deliver-field';
+      const panelUserLabel=document.createElement('label');
+      panelUserLabel.textContent='Nick no Roblox';
+      const panelUserInput=document.createElement('input');
+      panelUserInput.className='deliver-input';
+      panelUserInput.maxLength=20;
+      panelUserInput.placeholder='Digite o nick do militar';
+      panelUserInput.autocomplete='off';
+      panelUserWrap.append(panelUserLabel,panelUserInput);
+      attachMemberAutocomplete(panelUserInput);
+      const panelRoleWrap=document.createElement('div');
+      panelRoleWrap.className='deliver-field';
+      const panelRoleLabel=document.createElement('label');
+      panelRoleLabel.textContent='Cargo de destino';
+      const panelRoleSelect=document.createElement('select');
+      panelRoleSelect.className='deliver-select';
+      const panelRolePlaceholder=document.createElement('option');
+      panelRolePlaceholder.value='';
+      panelRolePlaceholder.textContent='Selecione o cargo...';
+      panelRoleSelect.append(panelRolePlaceholder);
+      availableRoles.filter(role=>role.rank>0&&role.rank<255).sort((a,b)=>a.rank-b.rank).forEach(role=>{
+        const option=document.createElement('option');
+        option.value=String(role.id);
+        option.textContent='['+role.rank+'] '+role.name;
+        panelRoleSelect.append(option);
+      });
+      panelRoleWrap.append(panelRoleLabel,panelRoleSelect);
+      const panelReasonWrap=document.createElement('div');
+      panelReasonWrap.className='deliver-field';
+      const panelReasonLabel=document.createElement('label');
+      panelReasonLabel.textContent='Motivo da alteração';
+      const panelReasonInput=document.createElement('input');
+      panelReasonInput.className='deliver-input';
+      panelReasonInput.maxLength=160;
+      panelReasonInput.placeholder='Informe o motivo';
+      panelReasonWrap.append(panelReasonLabel,panelReasonInput);
+      const panelSubmit=document.createElement('button');
+      panelSubmit.type='button';
+      panelSubmit.className='channel-action';
+      panelSubmit.textContent='Alterar cargo';
+      const panelResults=document.createElement('div');
+      panelResults.className='deliver-results';
+      panelView.append(panelUserWrap,panelRoleWrap,panelReasonWrap,panelSubmit,panelResults);
+      panelTab.addEventListener('click',()=>showTab('panel'));
+      panelSubmit.addEventListener('click',async()=>{
+        panelResults.replaceChildren();
+        const username=panelUserInput.value.trim().replace(/^@/,'');
+        const userId=panelUserInput.dataset.robloxUserId||'';
+        const roleId=panelRoleSelect.value;
+        const reason=panelReasonInput.value.trim();
+        if(!username||!userId||!roleId||!reason){
+          const err=document.createElement('div');
+          err.className='deliver-result-item err';
+          err.textContent='Selecione um membro na pesquisa, escolha o cargo e informe o motivo.';
+          panelResults.append(err);
+          return;
+        }
+        if(!window.confirm('Confirma a alteração do cargo de @'+username+'?'))return;
+        panelSubmit.disabled=true;
+        panelSubmit.textContent='Alterando cargo...';
+        try{
+          const response=await fetch('/api/roblox/patentes/painel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,userId,roleId:Number(roleId),reason})});
+          const data=await response.json();
+          if(!response.ok)throw new Error(data.error||'Não foi possível alterar o cargo.');
+          const ok=document.createElement('div');
+          ok.className='deliver-result-item ok';
+          ok.textContent='✓ @'+data.username+': cargo alterado de '+data.oldRole+' para '+data.newRole+'.';
+          panelResults.append(ok);
+          panelUserInput.value='';
+          delete panelUserInput.dataset.robloxUserId;
+          panelRoleSelect.value='';
+          panelReasonInput.value='';
+        }catch(error){
+          const err=document.createElement('div');
+          err.className='deliver-result-item err';
+          err.textContent=error.message;
+          panelResults.append(err);
+        }finally{
+          panelSubmit.disabled=false;
+          panelSubmit.textContent='Alterar cargo';
         }
       });
     }
@@ -1121,7 +1237,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     if(page.deliver){mountDeliverUI(section)}
     if(page.memberAction){mountMemberActionUI(section,page.memberAction)}
     if(page.logs){mountLogsUI(section)}
-    if(page.rules){const docs=[{name:'Regras Gerais',description:'Princípios e conduta dos integrantes',url:'https://docs.google.com/document/d/1t1sc1MhtWPk0JshnKp77r7xgGs5CNdW6Ya38fL6viL8/preview'},{name:'Normas e Procedimentos',description:'Orientações e procedimentos oficiais',url:'https://docs.google.com/document/d/1Ab22KKMeZf_mpGNEM2L9RTGLKSuReiIi0PirTZ3ltug/preview'}];const shell=document.createElement('div');shell.className='rules-document-shell';const header=document.createElement('div');header.className='rules-document-header';const heading=document.createElement('div');heading.className='rules-document-heading';const headingTitle=document.createElement('strong');headingTitle.textContent='Documentos oficiais';const headingText=document.createElement('span');headingText.textContent='Selecione um documento para consultar.';heading.append(headingTitle,headingText);const darkButton=document.createElement('button');darkButton.type='button';darkButton.className='rules-theme-toggle';darkButton.setAttribute('aria-pressed','false');darkButton.textContent='☾ Modo escuro';header.append(heading,darkButton);const tabs=document.createElement('div');tabs.className='rules-document-tabs';const wrap=document.createElement('div');wrap.className='rules-document-frame-wrap';const frame=document.createElement('iframe');frame.className='rules-document-frame';frame.title=docs[0].name;frame.loading='lazy';frame.src=docs[0].url;let darkMode=true;frame.classList.add('dark-mode');wrap.classList.add('dark-mode');darkButton.classList.add('active');darkButton.setAttribute('aria-pressed','true');darkButton.textContent='☀ Cores originais';darkButton.addEventListener('click',()=>{darkMode=!darkMode;frame.classList.toggle('dark-mode',darkMode);wrap.classList.toggle('dark-mode',darkMode);darkButton.classList.toggle('active',darkMode);darkButton.setAttribute('aria-pressed',String(darkMode));darkButton.textContent=darkMode?'☀ Cores originais':'☾ Cores do site'});docs.forEach((doc,index)=>{const tab=document.createElement('button');tab.type='button';tab.className='rules-document-tab'+(index===0?' active':'');const name=document.createElement('strong');name.textContent=doc.name;const description=document.createElement('span');description.textContent=doc.description;tab.append(name,description);tab.addEventListener('click',()=>{tabs.querySelectorAll('.rules-document-tab').forEach(item=>item.classList.remove('active'));tab.classList.add('active');frame.title=doc.name;frame.src=doc.url});tabs.append(tab)});wrap.append(frame);shell.append(header,tabs,wrap);section.append(shell)}
+    if(page.rules){const docs=[{name:'Regras Gerais',description:'Princípios e conduta dos integrantes',url:'https://docs.google.com/document/d/1t1sc1MhtWPk0JshnKp77r7xgGs5CNdW6Ya38fL6viL8/preview'},{name:'Normas e Procedimentos',description:'Orientações e procedimentos oficiais',url:'https://docs.google.com/document/d/1Ab22KKMeZf_mpGNEM2L9RTGLKSuReiIi0PirTZ3ltug/preview'}];const shell=document.createElement('div');shell.className='rules-document-shell';const header=document.createElement('div');header.className='rules-document-header';const heading=document.createElement('div');heading.className='rules-document-heading';const headingTitle=document.createElement('strong');headingTitle.textContent='Documentos oficiais';const headingText=document.createElement('span');headingText.textContent='Selecione um documento para consultar.';heading.append(headingTitle,headingText);const darkButton=document.createElement('button');darkButton.type='button';darkButton.className='rules-theme-toggle';darkButton.setAttribute('aria-pressed','false');darkButton.textContent='☾ Modo escuro';header.append(heading,darkButton);const tabs=document.createElement('div');tabs.className='rules-document-tabs';const wrap=document.createElement('div');wrap.className='rules-document-frame-wrap';const frame=document.createElement('iframe');frame.className='rules-document-frame';frame.title=docs[0].name;frame.loading='lazy';frame.src=docs[0].url;let darkMode=false;darkButton.textContent='☾ Modo escuro';darkButton.addEventListener('click',()=>{darkMode=!darkMode;frame.classList.toggle('dark-mode',darkMode);wrap.classList.toggle('dark-mode',darkMode);darkButton.classList.toggle('active',darkMode);darkButton.setAttribute('aria-pressed',String(darkMode));darkButton.textContent=darkMode?'☀ Modo claro':'☾ Modo escuro'});docs.forEach((doc,index)=>{const tab=document.createElement('button');tab.type='button';tab.className='rules-document-tab'+(index===0?' active':'');const name=document.createElement('strong');name.textContent=doc.name;const description=document.createElement('span');description.textContent=doc.description;tab.append(name,description);tab.addEventListener('click',()=>{tabs.querySelectorAll('.rules-document-tab').forEach(item=>item.classList.remove('active'));tab.classList.add('active');frame.title=doc.name;frame.src=doc.url});tabs.append(tab)});wrap.append(frame);shell.append(header,tabs,wrap);section.append(shell)}
     if(page.action){const row=document.createElement('div');row.className='channel-action-row';const action=document.createElement('button');action.type='button';action.className='channel-action';action.textContent=page.action;action.addEventListener('click',()=>window.open(page.url,'_blank','noopener,noreferrer'));row.append(action);section.append(row)}
     if(page.note){const note=document.createElement('div');note.className='channel-footnote';note.textContent=page.note;section.append(note)}dashboard.append(heading,underline,section)}
 
@@ -1262,6 +1378,53 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
     return res.json({ success: true, username: user.name, oldRole: membership.roleName || "Sem patente", newRole: targetRole.name, newRank: targetRole.rank });
   } catch (error) {
     return res.status(502).json({ error: error.message || "Não foi possível entregar a patente." });
+  }
+});
+
+app.get("/api/roblox/painel/permissao", requireAuth, requirePanelPermission, (req, res) => {
+  return res.json({ allowed: true, rank: req.actorMembership.roleRank });
+});
+
+app.post("/api/roblox/patentes/painel", requireAuth, requirePanelPermission, async (req, res) => {
+  const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
+  const selectedUserId = typeof req.body.userId === "string" ? req.body.userId : "";
+  const targetRoleId = Number(req.body.roleId);
+  const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
+  if (!reason) return res.status(400).json({ error: "Informe o motivo da alteração." });
+  if (selectedUserId && !/^[0-9]{1,20}$/.test(selectedUserId)) return res.status(400).json({ error: "Seleção de jogador inválida." });
+  try {
+    const roles = await getGroupRoles();
+    const targetRole = roles.find((role) => role.id === targetRoleId && role.rank > 0 && role.rank < 255);
+    if (!targetRole) return res.status(400).json({ error: "Selecione um cargo válido do grupo." });
+    const user = await getRobloxUser(username);
+    if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
+    if (selectedUserId && String(user.id) !== selectedUserId) return res.status(400).json({ error: "O jogador selecionado não corresponde ao nick informado." });
+    const membership = await getGroupMembership(user.id, user.name);
+    if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
+    await setRobloxGroupRole(user.id, targetRole.id);
+    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+      try {
+        const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
+        if (channel && channel.isTextBased()) {
+          const embed = new EmbedBuilder()
+            .setColor(0x42f59b)
+            .setTitle("Alteração de Cargo pelo Painel")
+            .setDescription("• **" + user.name + "**: " + (membership.roleName || "Sem patente") + " ➔ " + targetRole.name)
+            .addFields(
+              { name: "Responsável", value: req.robloxSession.username, inline: true },
+              { name: "Motivo", value: reason, inline: true }
+            )
+            .setTimestamp();
+          await channel.send({ embeds: [embed] });
+        }
+      } catch (err) {
+        console.error("Erro ao enviar log do Painel no Discord:", err.message);
+      }
+    }
+    return res.json({ success: true, username: user.name, oldRole: membership.roleName || "Sem patente", newRole: targetRole.name });
+  } catch (error) {
+    return res.status(502).json({ error: error.message || "Não foi possível alterar o cargo." });
   }
 });
 
