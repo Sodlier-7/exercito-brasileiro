@@ -1876,55 +1876,73 @@ app.get("/api/roblox/hierarquia", async (_req, res) => {
 });
 
 app.get("/api/roblox/membros/buscar", requireAuth, requireActionRank(9, "pesquisar membros"), rateLimit("member-search", 40, 60 * 1000), async (req, res) => {
-  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 30) : "";
+  const query = typeof req.query.q === "string" ? req.query.q.trim().replace(/^@/, "").slice(0, 30) : "";
   if (query.length < 2) return res.json({ members: [] });
   try {
-    if (!process.env.ROBLOX_BOT_COOKIE) return res.status(503).json({ error: "Pesquisa de membros indisponível: conta de integração não configurada." });
+    if (!process.env.ROBLOX_BOT_COOKIE) return res.status(503).json({ error: "Pesquisa indisponível: ROBLOX_BOT_COOKIE não está configurado no Render." });
+
+    const members = [];
+    let searchFailure = null;
     const endpoint = new URL("https://groups.roblox.com/v2/groups/" + ROBLOX_GROUP_ID + "/users/search");
     endpoint.searchParams.set("query", query);
-    endpoint.searchParams.set("limit", "25");
+    endpoint.searchParams.set("limit", "50");
     endpoint.searchParams.set("includeRoles", "true");
-    let result = null;
+
     try {
-      result = await robloxBotRequest("GET", endpoint.toString());
-    } catch (searchError) {
-      console.warn("Pesquisa de membros Roblox indisponível; tentando localizar o nick exato:", searchError.message);
+      const result = await robloxBotRequest("GET", endpoint.toString());
+      const rows = Array.isArray(result.data) ? result.data : [];
+      for (const item of rows) {
+        const user = item.user || item;
+        const role = item.role || (Array.isArray(item.roles) ? item.roles[0] : null) || {};
+        const userId = String(user.userId || user.id || item.userId || item.id || "");
+        const username = String(user.username || user.name || item.username || item.name || "");
+        const displayName = String(user.displayName || item.displayName || username);
+        if (/^\d+$/.test(userId) && /^[A-Za-z0-9_]{3,20}$/.test(username)) {
+          members.push({ userId, username, displayName, roleName: String(role.name || ""), roleRank: Number(role.rank) || 0 });
+        }
+      }
+    } catch (error) {
+      searchFailure = error.message || "A pesquisa de membros do grupo falhou.";
+      console.warn("Falha na pesquisa de membros do grupo Roblox:", searchFailure);
     }
-    const members = (Array.isArray(result && result.data) ? result.data : []).map((item) => {
-      const user = item.user || item;
-      const role = item.role || (Array.isArray(item.roles) ? item.roles[0] : null) || {};
-      const userId = String(user.userId || user.id || item.userId || item.id || "");
-      const username = String(user.username || user.name || item.username || item.name || "");
-      const displayName = String(user.displayName || item.displayName || username);
-      return { userId, username, displayName, roleName: String(role.name || ""), roleRank: Number(role.rank) || 0 };
-    }).filter((member) => /^\\d+$/.test(member.userId) && /^[A-Za-z0-9_]{3,20}$/.test(member.username));
-    if (members.length) return res.json({ members });
-    if (/^[A-Za-z0-9_]{3,20}$/.test(query)) {
+
+    if (/^[A-Za-z0-9_]{3,20}$/.test(query) && !members.some((member) => member.username.toLowerCase() === query.toLowerCase())) {
       const lookup = await fetch("https://users.roblox.com/v1/usernames/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ usernames: [query], excludeBannedUsers: true }),
         signal: AbortSignal.timeout(10000),
       });
-      if (lookup.ok) {
+      if (!lookup.ok) {
+        if (!members.length) return res.status(502).json({ error: "A Roblox não conseguiu consultar esse nick agora (HTTP " + lookup.status + "). Tente novamente." });
+      } else {
         const lookupData = await lookup.json();
         const user = Array.isArray(lookupData.data) ? lookupData.data[0] : null;
         if (user && user.id && user.name) {
           const membership = await getGroupMembership(user.id, user.name);
+          if (membership.lookupFailed && !members.length) {
+            return res.status(502).json({ error: "Encontrei o usuário @" + user.name + ", mas a Roblox não permitiu confirmar se ele está no grupo. Verifique se a conta de integração do Render está no grupo e se a lista de membros pode ser consultada." });
+          }
           if (membership.isGroupMember) {
-            return res.json({ members: [{
+            members.push({
               userId: String(user.id),
               username: String(user.name),
               displayName: String(user.displayName || user.name),
               roleName: String(membership.roleName || ""),
               roleRank: Number(membership.roleRank) || 0
-            }] });
+            });
           }
         }
       }
     }
-    return res.json({ members: [] });
+
+    const uniqueMembers = Array.from(new Map(members.map((member) => [member.userId, member])).values());
+    if (!uniqueMembers.length && searchFailure) {
+      return res.status(502).json({ error: "A pesquisa de membros do grupo falhou: " + searchFailure + ". Confira a conta de integração Roblox configurada no Render." });
+    }
+    return res.json({ members: uniqueMembers });
   } catch (error) {
+    console.error("Erro na rota de pesquisa de membros:", error);
     return res.status(502).json({ error: error.message || "Não foi possível pesquisar os membros do grupo." });
   }
 });
