@@ -360,53 +360,47 @@ async function getGroupMembership(userId, username) {
   }
 }
 
-const DISCORD_RANK_ROLE_NAMES = [
-  "[Rec] Recruta", "[Sld] Soldado", "[Cb] Cabo",
-  "[3° Sgt] Terceiro Sargento", "[2° Sgt] Segundo Sargento", "[1° Sgt] Primeiro Sargento", "[ST] Subtenente",
-  "[Cdt] Cadete", "[Asp] Aspirante a Oficial", "[2° Ten] Segundo Tenente", "[1° Ten] Primeiro Tenente",
-  "[Cap] Capitão", "[Maj] Major", "[Ten-Cel] Tenente Coronel", "[Cel] Coronel",
-  "[Gen-Bda] General de Brigada", "[Gen-Div] General De Divisão", "[Gen-Ex] General Do Exército",
-  "[SCmdt] Subcomandante - ExBr", "[Cmdt] Comandante - ExBr"
-];
-const DISCORD_MANAGED_ROLE_NAMES = [
-  ...DISCORD_RANK_ROLE_NAMES,
-  "Praças Do Exército - ExBr", "Graduados - ExBr", "Praças - Especiais",
-  "Oficiais Subalternos - ExBr", "Oficiais Intermediário", "Oficiais Superiores - ExBr",
-  "Oficiais Generais - ExBr", "Alto Escalão - ExBr", "Militares - ExBr 🪖",
-  "Oficiais - ExBr🎖️", "Perm - Admin - Alto Comando"
-];
+const DISCORD_ROLE_IDS_BY_ROBLOX_ROLE = {
+  "[Rec] Recruta": ["1574932087671099603", "1574932276062588959", "1574933528041357342"],
+  "[Sld] Soldado": ["1574932087671099603", "1574932216893415536", "1574933528041357342"],
+  "[Cb] Cabo": ["1574932087671099603", "1574932147695783957", "1574933528041357342"],
+  "[3° Sgt] Terceiro Sargento": ["1574931397305442355", "1574931974228025415", "1574933528041357342"],
+  "[2° Sgt] Segundo Sargento": ["1574931397305442355", "1574931899305168926", "1574933528041357342"],
+  "[1° Sgt] Primeiro Sargento": ["1574931397305442355", "1574931819609198633", "1574933528041357342"],
+  "[ST] Subtenente": ["1574931397305442355", "1575536596151836814", "1574933528041357342"],
+  "[Cdt] Cadete": ["1575537166292099243", "1575537233241575424", "1574933528041357342"],
+  "[Asp] Aspirante a Oficial": ["1576371832402083860", "1575516880146530304", "1574933528041357342", "1574933583775142059"],
+  "[2° Ten] Segundo Tenente": ["1576371832402083860", "1574926519086620673", "1574933528041357342", "1574933583775142059"],
+  "[1° Ten] Primeiro Tenente": ["1576371832402083860", "1574926431362875443", "1574933528041357342", "1574933583775142059"],
+  "[Cap] Capitão": ["1575538431457755297", "1574923141908668541", "1574933528041357342", "1574933583775142059"],
+  "[Maj] Major": ["1574919738306601151", "1574922870801440788", "1574933528041357342", "1574933583775142059"],
+  "[Ten-Cel] Tenente Coronel": ["1574919738306601151", "1574922761871163593", "1574933528041357342", "1574933583775142059"],
+  "[Cel] Coronel": ["1574919738306601151", "1574922634255409152", "1574933528041357342", "1574933583775142059"],
+  "[Gen-Bda] General de Brigada": ["1574918055908352070", "1574918411077812284", "1574933528041357342", "1574933583775142059"],
+  "[Gen-Div] General De Divisão": ["1574918055908352070", "1574918316420768036", "1574933528041357342", "1574933583775142059"],
+  "[Gen-Ex] General Do Exército": ["1574918055908352070", "1574918211432874004", "1574933528041357342", "1574933583775142059"],
+  "[SCmdt] Subcomandante - ExBr": ["1574911109532614776", "1574911661884575874", "1574933528041357342", "1574933583775142059", "1575201347664478319"],
+  "[Cmdt] Comandante - ExBr": ["1574911109532614776", "1574911227182845982", "1574933528041357342", "1574933583775142059", "1575201347664478319"]
+};
+const DISCORD_MANAGED_ROLE_IDS = new Set(Object.values(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).flat());
 function getDiscordRolesForRobloxMembership(membership) {
   if (!membership.isGroupMember) return [];
-  const rank = Number(membership.roleRank);
-  const currentRoleName = String(membership.roleName || "").trim();
-  const desired = ["Militares - ExBr 🪖"];
-  const normalizedRole = value => String(value || "").trim().toLocaleLowerCase("pt-BR");
-  const rankRole = DISCORD_RANK_ROLE_NAMES.find(name => normalizedRole(name) === normalizedRole(currentRoleName));
-  if (rankRole) desired.push(rankRole);
-  if ([1, 2, 3].includes(rank)) desired.push("Praças Do Exército - ExBr");
-  else if ([4, 5, 6, 7].includes(rank)) desired.push("Graduados - ExBr");
-  else if (rank === 8) desired.push("Praças - Especiais");
-  else if ([9, 10, 11].includes(rank)) desired.push("Oficiais Subalternos - ExBr", "Oficiais - ExBr🎖️");
-  else if (rank === 12) desired.push("Oficiais Intermediário", "Oficiais - ExBr🎖️");
-  else if ([13, 14, 15].includes(rank)) desired.push("Oficiais Superiores - ExBr", "Oficiais - ExBr🎖️");
-  else if ([21, 22, 23, 24].includes(rank)) desired.push("Oficiais Generais - ExBr", "Oficiais - ExBr🎖️");
-  else if ([150, 200].includes(rank)) desired.push("Alto Escalão - ExBr", "Oficiais - ExBr🎖️", "Perm - Admin - Alto Comando");
-  return [...new Set(desired)];
+  const currentRoleName = String(membership.roleName || "").trim().toLocaleLowerCase("pt-BR");
+  const roleEntry = Object.entries(DISCORD_ROLE_IDS_BY_ROBLOX_ROLE).find(([name]) => name.toLocaleLowerCase("pt-BR") === currentRoleName);
+  return roleEntry ? [...new Set(roleEntry[1])] : ["1574933528041357342"];
 }
 async function syncDiscordRolesForMember(guild, discordUserId, membership) {
   const member = await guild.members.fetch(String(discordUserId));
   await guild.roles.fetch();
-  const normalize = value => String(value || "").trim().toLocaleLowerCase("pt-BR");
-  const managedNames = new Set(DISCORD_MANAGED_ROLE_NAMES.map(normalize));
-  const managedRoles = guild.roles.cache.filter(role => managedNames.has(normalize(role.name)));
-  const desiredNames = new Set(getDiscordRolesForRobloxMembership(membership).map(normalize));
-  const addRoles = managedRoles.filter(role => desiredNames.has(normalize(role.name)) && !member.roles.cache.has(role.id));
-  const removeRoles = managedRoles.filter(role => !desiredNames.has(normalize(role.name)) && member.roles.cache.has(role.id));
+  const desiredRoleIds = new Set(getDiscordRolesForRobloxMembership(membership));
+  const managedRoles = guild.roles.cache.filter(role => DISCORD_MANAGED_ROLE_IDS.has(String(role.id)));
+  const addRoles = [...desiredRoleIds].filter(id => guild.roles.cache.has(id) && !member.roles.cache.has(id));
+  const removeRoles = managedRoles.filter(role => !desiredRoleIds.has(String(role.id)) && member.roles.cache.has(role.id));
   if (removeRoles.size) await member.roles.remove(removeRoles.map(role => role.id), "Sincronização automática da patente Roblox");
-  if (addRoles.size) await member.roles.add(addRoles.map(role => role.id), "Sincronização automática da patente Roblox");
-  const missing = getDiscordRolesForRobloxMembership(membership).filter(name => !guild.roles.cache.some(role => normalize(role.name) === normalize(name)));
-  if (missing.length) console.warn("Cargos ausentes no servidor " + guild.id + ": " + missing.join(", "));
-  return { added: addRoles.size, removed: removeRoles.size };
+  if (addRoles.length) await member.roles.add(addRoles, "Sincronização automática da patente Roblox");
+  const missing = [...desiredRoleIds].filter(id => !guild.roles.cache.has(id));
+  if (missing.length) console.warn("IDs de cargos ausentes no servidor " + guild.id + ": " + missing.join(", "));
+  return { added: addRoles.length, removed: removeRoles.size };
 }
 async function syncDiscordNicknameForLink(robloxUserId, discordUserId) {
   if (!discordBot || !discordBot.isReady()) return { updated: 0, skipped: true };
