@@ -709,6 +709,10 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     panel.className='deliver-panel';
     const actions=document.createElement('div');
     actions.className='channel-action-row';
+    const filter=document.createElement('select');
+    filter.className='channel-input';
+    filter.setAttribute('aria-label','Filtrar tipo de registro');
+    [['','Todas as atividades'],['GroupMemberRoleChange','Alteração de patente'],['GroupMemberJoin','Entrada no grupo'],['GroupMemberLeave','Saída do grupo'],['GroupMemberKick','Expulsão'],['GroupMemberBan','Banimento']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;filter.append(option)});
     const refresh=document.createElement('button');
     refresh.type='button';
     refresh.className='channel-action';
@@ -717,65 +721,94 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     list.className='deliver-results';
     const status=document.createElement('p');
     status.className='channel-footnote';
-    status.textContent='Os registros são consultados na auditoria oficial do grupo Roblox.';
-    actions.append(refresh);
+    status.textContent='Carregando registros da auditoria oficial do grupo Roblox...';
+    actions.append(filter,refresh);
     panel.append(actions,status,list);
     section.append(panel);
     let cursor=null;
     let loading=false;
+    const labels={GroupMemberRoleChange:'Alteração de patente',GroupMemberJoin:'Entrada no grupo',GroupMemberLeave:'Saída do grupo',GroupMemberKick:'Membro expulso',GroupMemberBan:'Membro banido',GroupMemberUnban:'Banimento removido',GroupShoutChange:'Aviso do grupo alterado',GroupFundsTransfer:'Transferência de fundos'};
+    function humanize(value){return String(value||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase())}
+    function describe(value){
+      if(value===null||value===undefined||value==='')return '';
+      if(typeof value!=='object')return String(value);
+      if(Array.isArray(value))return value.map(describe).filter(Boolean).join(', ');
+      return Object.entries(value).map(([key,val])=>humanize(key)+': '+describe(val)).filter(item=>!item.endsWith(': ')).join(' · ');
+    }
+    function line(label,value){
+      if(value===null||value===undefined||value==='')return null;
+      const p=document.createElement('p');
+      p.className='logs-detail-line';
+      const strong=document.createElement('strong');
+      strong.textContent=label+': ';
+      const span=document.createElement('span');
+      span.textContent=String(value);
+      p.append(strong,span);
+      return p;
+    }
     async function loadLogs(reset){
       if(loading)return;
       loading=true;
       refresh.disabled=true;
+      filter.disabled=true;
       refresh.textContent='Carregando...';
       if(reset){cursor=null;list.replaceChildren()}
       try{
         const query=new URLSearchParams({limit:'50',sortOrder:'Desc'});
         if(cursor)query.set('cursor',cursor);
-        const response=await fetch('/api/roblox/logs?'+query.toString());
-        const data=await response.json();
-        if(!response.ok)throw new Error(data.error||'Não foi possível carregar os logs.');
+        if(filter.value)query.set('actionType',filter.value);
+        const response=await fetch('/api/roblox/logs?'+query.toString(),{headers:{Accept:'application/json'}});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(data.error||'Não foi possível carregar os logs. Verifique a permissão de auditoria da conta bot.');
         const entries=Array.isArray(data.data)?data.data:[];
         if(!entries.length&&reset){
           const empty=document.createElement('div');
           empty.className='deliver-result-item';
-          empty.textContent='Nenhum registro foi retornado pela auditoria do grupo.';
+          empty.textContent='Nenhum registro encontrado para esse filtro.';
           list.append(empty);
         }
         entries.forEach(entry=>{
           const card=document.createElement('article');
-          card.className='channel-info-card';
+          card.className='channel-info-card logs-entry';
+          const action=String(entry.actionType||entry.action||'');
           const title=document.createElement('strong');
-          title.textContent=String(entry.actionType||entry.action||'Ação do grupo');
-          const details=document.createElement('span');
-          const actor=entry.actor&&entry.actor.user&&entry.actor.user.username?entry.actor.user.username:entry.actor&&entry.actor.username?entry.actor.username:'Responsável não informado';
-          const target=entry.description||entry.changeDescription||entry.user&&entry.user.username||'Detalhes não disponíveis';
-          const date=entry.created?new Date(entry.created).toLocaleString('pt-BR'):entry.timestamp?new Date(entry.timestamp).toLocaleString('pt-BR'):'Data não informada';
-          details.textContent='Responsável: '+actor+' · '+String(target)+' · '+date;
-          card.append(title,details);
+          title.textContent=labels[action]||humanize(action)||'Atividade do grupo';
+          const actorUser=entry.actor&&entry.actor.user;
+          const actor=actorUser&&actorUser.username||entry.actor&&entry.actor.username||'Responsável não informado';
+          const actorRole=entry.actor&&entry.actor.role&&entry.actor.role.name;
+          const description=describe(entry.description||entry.changeDescription||entry.details);
+          const target=entry.user&&entry.user.username||entry.target&&entry.target.username||'';
+          const created=entry.created||entry.timestamp||entry.createTime||'';
+          const parsedDate=created?new Date(created):null;
+          const date=parsedDate&&!Number.isNaN(parsedDate.getTime())?parsedDate.toLocaleString('pt-BR'):'Data não informada';
+          card.append(title);
+          [line('Responsável',actor+(actorRole?' ('+actorRole+')':'')),line('Membro',target),line('Detalhes',description),line('Data',date)].filter(Boolean).forEach(item=>card.append(item));
           list.append(card);
         });
         cursor=data.nextPageCursor||null;
-        status.textContent='Registros exibidos: '+entries.length+'. '+(cursor?'Há mais registros disponíveis.':'Você chegou ao fim dos registros retornados.');
-        let more=panel.querySelector('.logs-more');
-        if(more)more.remove();
+        status.textContent='Registros carregados nesta página: '+entries.length+'. '+(cursor?'Existem mais registros.':'Fim dos registros disponíveis.');
+        const previous=panel.querySelector('.logs-more');
+        if(previous)previous.remove();
         if(cursor){
-          more=document.createElement('button');
+          const more=document.createElement('button');
           more.type='button';
           more.className='channel-action secondary logs-more';
-          more.textContent='Carregar mais';
+          more.textContent='Carregar mais registros';
           more.addEventListener('click',()=>loadLogs(false));
           actions.append(more);
         }
       }catch(error){
         status.textContent=error.message;
+        if(reset&&!list.children.length){const failed=document.createElement('div');failed.className='deliver-result-item err';failed.textContent=error.message;list.append(failed)}
       }finally{
         loading=false;
         refresh.disabled=false;
+        filter.disabled=false;
         refresh.textContent='Atualizar logs';
       }
     }
     refresh.addEventListener('click',()=>loadLogs(true));
+    filter.addEventListener('change',()=>loadLogs(true));
     await loadLogs(true);
   }
 
