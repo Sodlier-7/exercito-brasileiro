@@ -46,19 +46,23 @@ server.addEventListener("change",loadRoles);$("rm-refresh").addEventListener("cl
 </script>
 
 <section class="rank-sync">
-  <header class="rank-sync-head"><div><span class="rm-eyebrow">INTEGRAÇÃO ROBLOX + DISCORD</span><h2>Funções Roblox → cargos Discord</h2><p>Associe cada patente ou função existente no grupo Roblox a um ou mais cargos do Discord. As alterações são aplicadas automaticamente quando a patente do membro é sincronizada.</p></div></header>
-  <div class="rank-sync-tools"><input id="rs-filter" type="search" placeholder="Filtrar patente ou função..."><button class="rm-button rm-secondary" id="rs-load" type="button">Carregar funções</button><button class="rm-button rm-secondary" id="rs-auto" type="button" disabled>Aplicar posições informadas</button><button class="rm-button rm-primary" id="rs-save" type="button" disabled>Salvar associações</button></div>
-  <p id="rs-status" class="rm-status" role="status" aria-live="polite">Selecione o servidor acima e clique em “Carregar funções”.</p>
-  <div id="rs-list" class="rs-list"><div class="rm-empty">As funções do grupo Roblox aparecerão aqui.</div></div>
+  <header class="rank-sync-head"><div><span class="rm-eyebrow">INTEGRAÇÃO ROBLOX + DISCORD</span><h2>Vincular patentes e cargos</h2><p>Selecione uma patente ou função do grupo Roblox à esquerda. À direita, marque todos os cargos do Discord que o jogador deverá receber quando estiver nessa patente.</p></div></header>
+  <div class="rank-sync-tools"><input id="rs-filter" type="search" placeholder="Pesquisar patente Roblox..."><button class="rm-button rm-secondary" id="rs-load" type="button">Carregar patentes e cargos</button><button class="rm-button rm-secondary" id="rs-auto" type="button" disabled>Aplicar posições informadas</button><button class="rm-button rm-primary" id="rs-save" type="button" disabled>Salvar vinculações</button></div>
+  <p id="rs-status" class="rm-status" role="status" aria-live="polite">Selecione o servidor acima e clique em “Carregar patentes e cargos”.</p>
+  <div class="rs-workspace">
+    <aside class="rs-ranks-panel"><div class="rs-panel-heading"><strong>Patentes do Roblox</strong><span id="rs-rank-count">0</span></div><div id="rs-list" class="rs-list"><div class="rm-empty">As patentes do grupo aparecerão aqui.</div></div></aside>
+    <section class="rs-discord-panel"><div class="rs-panel-heading"><strong>Cargos do Discord</strong><span id="rs-selected-count">0 selecionados</span></div><p id="rs-current-rank" class="rs-current-rank">Clique em uma patente do Roblox para configurar seus cargos.</p><div id="rs-discord-list" class="rs-discord-list"><div class="rm-empty">Os cargos do Discord aparecerão aqui.</div></div></section>
+  </div>
 </section>
 <style>
-.rank-sync{margin:26px 0 10px;padding:20px;border:1px solid #42f59b35;border-radius:15px;background:#111a14;color:var(--text,#eef5f0)}.rank-sync-head h2{margin:6px 0;font-size:21px}.rank-sync-head p{max-width:850px;color:#aab8af;font-size:13px;line-height:1.55}.rank-sync-tools{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0 10px}.rank-sync-tools input{flex:1;min-width:210px;min-height:40px;padding:9px 12px;border:1px solid #3a5142;border-radius:9px;color:#f1f6f2;background:#0c120e}.rs-list{display:grid;gap:10px}.rs-item{display:grid;grid-template-columns:minmax(190px,1fr) minmax(230px,1.2fr);gap:12px;align-items:center;padding:12px;border:1px solid #ffffff18;border-radius:10px;background:#0d1510}.rs-name{display:grid;gap:4px}.rs-name strong{font-size:13px}.rs-name small{color:#87988d;font-size:10px}.rs-item select{width:100%;min-height:92px;padding:8px;border:1px solid #3a5142;border-radius:8px;color:#edf5ef;background:#101a14;font-size:12px}.rs-help{color:#8fa196;font-size:10px}@media(max-width:650px){.rs-item{grid-template-columns:1fr}}
+.rank-sync{margin:26px 0 10px;padding:20px;border:1px solid #42f59b35;border-radius:15px;background:#111a14;color:var(--text,#eef5f0)}.rank-sync-head h2{margin:6px 0;font-size:21px}.rank-sync-head p{max-width:850px;color:#aab8af;font-size:13px;line-height:1.55}.rank-sync-tools{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0 10px}.rank-sync-tools input{flex:1;min-width:210px;min-height:40px;padding:9px 12px;border:1px solid #3a5142;border-radius:9px;color:#f1f6f2;background:#0c120e}.rs-workspace{display:grid;grid-template-columns:minmax(230px,.85fr) minmax(280px,1.5fr);gap:13px;margin-top:14px}.rs-ranks-panel,.rs-discord-panel{min-width:0;padding:13px;border:1px solid #ffffff18;border-radius:11px;background:#0d1510}.rs-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px}.rs-panel-heading span{color:#91a398;font-size:11px}.rs-list,.rs-discord-list{display:grid;gap:7px;max-height:480px;overflow:auto}.rs-rank-button{display:grid;gap:4px;width:100%;padding:10px;text-align:left;border:1px solid #ffffff18;border-radius:8px;color:#eaf2ec;background:#111b14;cursor:pointer}.rs-rank-button:hover{border-color:#42f59b80}.rs-rank-button[aria-pressed="true"]{border-color:#42f59b;background:#183023}.rs-rank-button strong{font-size:12px}.rs-rank-button small{color:#91a398;font-size:10px}.rs-current-rank{margin:0 0 10px;padding:9px;border-radius:8px;background:#142019;color:#c9d8ce;font-size:12px;line-height:1.5}.rs-discord-option{display:flex;align-items:center;gap:10px;padding:9px;border:1px solid #ffffff14;border-radius:8px;background:#111b14;cursor:pointer}.rs-discord-option:hover{border-color:#42f59b70}.rs-discord-option input{width:17px;height:17px;accent-color:#42d98b;flex:none}.rs-discord-option span{display:grid;gap:3px;min-width:0}.rs-discord-option strong{font-size:12px;overflow-wrap:anywhere}.rs-discord-option small{color:#91a398;font-size:10px}.rs-empty{padding:15px;color:#91a398;font-size:12px;text-align:center}@media(max-width:700px){.rs-workspace{grid-template-columns:1fr}.rs-list{max-height:260px}}
 </style>
 <script>
 (()=>{
-const server=document.getElementById("rm-server"),list=document.getElementById("rs-list"),status=document.getElementById("rs-status"),load=document.getElementById("rs-load"),save=document.getElementById("rs-save"),auto=document.getElementById("rs-auto"),filter=document.getElementById("rs-filter");
-if(!server||!list||!load||!save||!auto)return;
+const server=document.getElementById("rm-server"),list=document.getElementById("rs-list"),discordList=document.getElementById("rs-discord-list"),status=document.getElementById("rs-status"),load=document.getElementById("rs-load"),save=document.getElementById("rs-save"),auto=document.getElementById("rs-auto"),filter=document.getElementById("rs-filter"),currentRank=document.getElementById("rs-current-rank"),rankCount=document.getElementById("rs-rank-count"),selectedCount=document.getElementById("rs-selected-count");
+if(!server||!list||!discordList||!load||!save||!auto)return;
 let roleData=null;
+let selectedRobloxRoleId=null;
 const positionRules={
 "[cmdt] comandante - exbr":[141,140,134,42,40],
 "[scmdt] subcomandante - exbr":[141,139,134,42,40],
@@ -83,30 +87,65 @@ const positionRules={
 "[rec] recruta":[47,44,42]
 };
 function normalizeRank(value){return String(value||"").trim().toLocaleLowerCase("pt-BR").replace(/\s+/g," ")}
-function note(text,state=""){status.textContent=text;status.dataset.state=state}
+function note(message,state=""){status.textContent=message;status.dataset.state=state}
 async function request(url,options={}){const r=await fetch(url,{...options,headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(options.headers||{})},cache:"no-store"});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"Falha na solicitação.");return data}
-function render(){if(!roleData)return;const query=filter.value.trim().toLocaleLowerCase("pt-BR");list.replaceChildren();const roles=roleData.robloxRoles.filter(r=>(r.name+" "+r.rank).toLocaleLowerCase("pt-BR").includes(query));for(const roblox of roles){const item=document.createElement("article");item.className="rs-item";const name=document.createElement("div");name.className="rs-name";const title=document.createElement("strong");title.textContent=roblox.name;const meta=document.createElement("small");meta.textContent="Rank Roblox "+roblox.rank+" · ID "+roblox.id+" · "+Number(roblox.memberCount).toLocaleString("pt-BR")+" membros";name.append(title,meta);const field=document.createElement("label");field.className="rs-select-wrap";const select=document.createElement("select");select.multiple=true;select.dataset.robloxRoleId=String(roblox.id);select.setAttribute("aria-label","Cargos Discord para "+roblox.name);for(const discord of roleData.discordRoles){const option=document.createElement("option");option.value=discord.id;option.textContent=discord.name+" · "+discord.id;option.selected=(roleData.mappings[String(roblox.id)]||[]).includes(discord.id);select.append(option)}const help=document.createElement("small");help.className="rs-help";help.textContent="Use Ctrl (ou Command) para selecionar vários cargos.";field.append(select,help);item.append(name,field);list.append(item)}if(!roles.length)list.innerHTML='<div class="rm-empty">Nenhuma função corresponde ao filtro.</div>';save.disabled=false;auto.disabled=false}
-async function loadConfig(){if(!server.value){note("Selecione um servidor Discord no campo acima.","error");return}load.disabled=true;save.disabled=true;note("Carregando funções do grupo e cargos do Discord...");try{roleData=await request("/api/painel/sincronizacao?guildId="+encodeURIComponent(server.value));render();note(roleData.robloxRoles.length+" funções Roblox carregadas. Você pode aplicar as posições configuradas automaticamente.","ok")}catch(e){note(e.message,"error")}finally{load.disabled=false}}
+function getSelectedRank(){return roleData?.robloxRoles.find(role=>String(role.id)===String(selectedRobloxRoleId))||null}
+function renderDiscordRoles(){
+const roblox=getSelectedRank();discordList.replaceChildren();
+if(!roblox){currentRank.textContent="Clique em uma patente do Roblox para configurar seus cargos.";selectedCount.textContent="0 selecionados";discordList.innerHTML='<div class="rs-empty">Selecione uma patente na lista ao lado.</div>';return}
+currentRank.textContent=roblox.name+" · Rank "+roblox.rank+" · ID "+roblox.id;
+const selected=new Set((roleData.mappings[String(roblox.id)]||[]).map(String));
+selectedCount.textContent=selected.size+" selecionado(s)";
+for(const discord of roleData.discordRoles){
+const label=document.createElement("label");label.className="rs-discord-option";
+const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=selected.has(String(discord.id));checkbox.dataset.discordRoleId=String(discord.id);
+checkbox.addEventListener("change",()=>{
+const ids=new Set((roleData.mappings[String(roblox.id)]||[]).map(String));
+if(checkbox.checked)ids.add(String(discord.id));else ids.delete(String(discord.id));
+roleData.mappings[String(roblox.id)]=[...ids];
+selectedCount.textContent=ids.size+" selecionado(s)";
+save.disabled=false;
+});
+const details=document.createElement("span");const name=document.createElement("strong");name.textContent=discord.name;const meta=document.createElement("small");meta.textContent="Posição "+discord.position+" · ID "+discord.id;details.append(name,meta);label.append(checkbox,details);discordList.append(label)
+}
+if(!roleData.discordRoles.length)discordList.innerHTML='<div class="rs-empty">Nenhum cargo disponível abaixo do cargo mais alto do bot.</div>'
+}
+function render(){
+if(!roleData)return;
+const query=filter.value.trim().toLocaleLowerCase("pt-BR");list.replaceChildren();
+const roles=roleData.robloxRoles.filter(r=>(r.name+" "+r.rank+" "+r.id).toLocaleLowerCase("pt-BR").includes(query));
+rankCount.textContent=roles.length+" patente(s)";
+for(const roblox of roles){
+const button=document.createElement("button");button.type="button";button.className="rs-rank-button";button.setAttribute("aria-pressed",String(String(roblox.id)===String(selectedRobloxRoleId)));
+const title=document.createElement("strong");title.textContent=roblox.name;
+const meta=document.createElement("small");meta.textContent="Rank "+roblox.rank+" · "+Number(roblox.memberCount).toLocaleString("pt-BR")+" membros";
+const count=document.createElement("small");count.textContent=(roleData.mappings[String(roblox.id)]||[]).length+" cargo(s) vinculados";
+button.append(title,meta,count);button.addEventListener("click",()=>{selectedRobloxRoleId=String(roblox.id);render();renderDiscordRoles()});list.append(button)
+}
+if(!roles.length)list.innerHTML='<div class="rs-empty">Nenhuma patente corresponde à pesquisa.</div>';
+renderDiscordRoles();save.disabled=false;auto.disabled=false
+}
+async function loadConfig(){
+if(!server.value){note("Selecione um servidor Discord no campo acima.","error");return}
+load.disabled=true;save.disabled=true;note("Carregando patentes do grupo e cargos do Discord...");
+try{roleData=await request("/api/painel/sincronizacao?guildId="+encodeURIComponent(server.value));selectedRobloxRoleId=roleData.robloxRoles.length?String(roleData.robloxRoles[0].id):null;render();note(roleData.robloxRoles.length+" patentes e "+roleData.discordRoles.length+" cargos do Discord carregados.","ok")}
+catch(e){note(e.message,"error")}finally{load.disabled=false}
+}
 auto.addEventListener("click",()=>{
 if(!roleData)return;
-const availablePositions=new Set(roleData.discordRoles.map(role=>Number(role.position)));
-const missing=new Set();
-let matchedRanks=0;
-const nextMappings={...roleData.mappings};
-for(const roblox of roleData.robloxRoles){
-const positions=positionRules[normalizeRank(roblox.name)];
-if(!positions)continue;
-matchedRanks++;
-const selected=roleData.discordRoles.filter(discord=>positions.includes(Number(discord.position))).map(discord=>discord.id);
-for(const position of positions)if(!availablePositions.has(position))missing.add(position);
-nextMappings[String(roblox.id)]=selected;
-}
-roleData.mappings=nextMappings;
-render();
+const availablePositions=new Set(roleData.discordRoles.map(role=>Number(role.position)));const missing=new Set();let matchedRanks=0;const nextMappings={...roleData.mappings};
+for(const roblox of roleData.robloxRoles){const positions=positionRules[normalizeRank(roblox.name)];if(!positions)continue;matchedRanks++;nextMappings[String(roblox.id)]=roleData.discordRoles.filter(discord=>positions.includes(Number(discord.position))).map(discord=>discord.id);for(const position of positions)if(!availablePositions.has(position))missing.add(position)}
+roleData.mappings=nextMappings;render();
 const missingText=missing.size?" Posições não encontradas/fora do alcance do bot: "+[...missing].sort((a,b)=>b-a).join(", ")+".":" Todas as posições configuradas foram encontradas.";
-note(matchedRanks+" patentes processadas. Revise as seleções e clique em “Salvar associações”."+missingText,missing.size?"error":"ok");
+note(matchedRanks+" patentes processadas. Revise as vinculações e clique em “Salvar vinculações”."+missingText,missing.size?"error":"ok")
 });
-load.addEventListener("click",loadConfig);filter.addEventListener("input",render);server.addEventListener("change",()=>{roleData=null;list.innerHTML='<div class="rm-empty">Clique em “Carregar funções” para atualizar as associações.</div>';save.disabled=true;auto.disabled=true});
-save.addEventListener("click",async()=>{if(!roleData||!server.value)return;save.disabled=true;try{const mappings={...roleData.mappings};for(const select of list.querySelectorAll("select[data-roblox-role-id]"))mappings[select.dataset.robloxRoleId]=[...select.selectedOptions].map(o=>o.value);await request("/api/painel/sincronizacao",{method:"PUT",body:JSON.stringify({guildId:server.value,mappings})});note("Associações salvas. A sincronização automática usará esta configuração.","ok");await loadConfig()}catch(e){note(e.message,"error")}finally{save.disabled=false}});
+load.addEventListener("click",loadConfig);filter.addEventListener("input",render);
+server.addEventListener("change",()=>{roleData=null;selectedRobloxRoleId=null;list.innerHTML='<div class="rs-empty">Clique em “Carregar patentes e cargos”.</div>';discordList.innerHTML='<div class="rs-empty">Os cargos do Discord aparecerão aqui.</div>';currentRank.textContent="Clique em uma patente do Roblox para configurar seus cargos.";rankCount.textContent="0";selectedCount.textContent="0 selecionados";save.disabled=true;auto.disabled=true});
+save.addEventListener("click",async()=>{
+if(!roleData||!server.value)return;
+save.disabled=true;
+try{await request("/api/painel/sincronizacao",{method:"PUT",body:JSON.stringify({guildId:server.value,mappings:roleData.mappings})});note("Vinculações salvas! O bot usará esses cargos quando sincronizar a patente dos jogadores.","ok");await loadConfig()}
+catch(e){note(e.message,"error");save.disabled=false}
+});
 })();
 </script>
