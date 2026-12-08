@@ -552,11 +552,16 @@ async function getGroupRoles() {
   return cachedRoles;
 }
 
+function getRobloxBotCookie() {
+  let cookie = String(process.env.ROBLOX_BOT_COOKIE || "").trim();
+  cookie = cookie.replace(/^["']|["']$/g, "").trim();
+  cookie = cookie.replace(/^(?:\.ROBLOSECURITY|ROBLOSECURITY)\s*=\s*/i, "").trim();
+  if (!cookie) throw new Error("ROBLOX_BOT_COOKIE não configurado no servidor.");
+  return cookie;
+}
+
 async function setRobloxGroupRole(userId, roleId) {
-  const cookie = process.env.ROBLOX_BOT_COOKIE;
-  if (!cookie) {
-    throw new Error("ROBLOX_BOT_COOKIE não configurado no arquivo .env do servidor.");
-  }
+  const cookie = getRobloxBotCookie();
 
   const endpoint = `https://groups.roblox.com/v1/groups/${ROBLOX_GROUP_ID}/users/${encodeURIComponent(userId)}`;
   const headers = {
@@ -583,8 +588,7 @@ async function setRobloxGroupRole(userId, roleId) {
 
 
 async function robloxBotRequest(method, endpoint, body) {
-  const cookie = process.env.ROBLOX_BOT_COOKIE;
-  if (!cookie) throw new Error("ROBLOX_BOT_COOKIE não configurado no servidor.");
+  const cookie = getRobloxBotCookie();
   const headers = { "Cookie": ".ROBLOSECURITY=" + cookie };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const options = { method, headers, signal: AbortSignal.timeout(12000) };
