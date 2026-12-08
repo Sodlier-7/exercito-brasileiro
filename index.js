@@ -24,6 +24,7 @@ const pendingAuthorizations = new Map();
 let cachedRoles = null;
 let rolesCacheExpiresAt = 0;
 let discordBot = null;
+const discordLinkAuthorizations = new Map();
 
 const databasePool = process.env.DATABASE_URL
   ? new Pool({
@@ -52,9 +53,23 @@ async function initializeDatabase() {
   console.log("Banco PostgreSQL conectado; tabela de vínculos Discord pronta.");
 }
 
-initializeDatabase().catch((error) => {
+const databaseReady = initializeDatabase().catch((error) => {
   console.error("Falha ao preparar o banco PostgreSQL:", error.message);
+  throw error;
 });
+
+async function getDiscordOAuthConfig() {
+  const clientId = process.env.DISCORD_CLIENT_ID;
+  const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+  const redirectUri = process.env.DISCORD_REDIRECT_URI;
+  if (!clientId || !clientSecret || !redirectUri) return null;
+  return { clientId, clientSecret, redirectUri };
+}
+
+async function requireDatabase() {
+  if (!databasePool) throw new Error("O banco PostgreSQL não está configurado no servidor.");
+  await databaseReady;
+}
 
 const HIERARCHY_SECTIONS = [
   { title: "[ADM-G] Administração Geral", ranks: [248, 249, 250, 251, 253, 254, 255], color: "#f6c453" },
@@ -1581,6 +1596,107 @@ app.post("/api/roblox/bio/verificar", rateLimit("bio-verificar", 12, 10 * 60 * 1
 });
 
 
+app.get("/api/discord/vinculo", requireAuth, async (req, res) => {
+  try {
+    await requireDatabase();
+    const result = await databasePool.query(
+      "SELECT discord_username FROM discord_links WHERE roblox_user_id = $1",
+      [String(req.robloxSession.userId)]
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ linked: result.rowCount > 0, discordUsername: result.rows[0]?.discord_username || "" });
+  } catch (error) {
+    res.status(503).json({ error: error.message || "Não foi possível consultar o vínculo Discord." });
+  }
+});
+
+app.get("/auth/discord/iniciar", requireAuth, async (req, res) => {
+  const config = await getDiscordOAuthConfig();
+  if (!config) return res.status(503).send(oauthErrorPage("Vinculação Discord indisponível", "O administrador ainda precisa configurar o aplicativo Discord no servidor."));
+  try {
+    await requireDatabase();
+  } catch (error) {
+    return res.status(503).send(oauthErrorPage("Banco indisponível", error.message));
+  }
+  const state = base64Url(crypto.randomBytes(32));
+  const secure = req.secure || req.get("x-forwarded-proto") === "https";
+  discordLinkAuthorizations.set(state, {
+    robloxUserId: String(req.robloxSession.userId),
+    expiresAt: Date.now() + 10 * 60 * 1000,
+  });
+  for (const [key, value] of discordLinkAuthorizations) {
+    if (value.expiresAt < Date.now()) discordLinkAuthorizations.delete(key);
+  }
+  res.cookie("eb_discord_link_state", state, {
+    httpOnly: true, secure, sameSite: "lax", path: "/auth/discord", maxAge: 10 * 60 * 1000,
+  });
+  const authorize = new URL("https://discord.com/oauth2/authorize");
+  authorize.searchParams.set("client_id", config.clientId);
+  authorize.searchParams.set("redirect_uri", config.redirectUri);
+  authorize.searchParams.set("response_type", "code");
+  authorize.searchParams.set("scope", "identify");
+  authorize.searchParams.set("state", state);
+  return res.redirect(authorize.toString());
+});
+
+app.get("/auth/discord/callback", async (req, res) => {
+  const secure = req.secure || req.get("x-forwarded-proto") === "https";
+  const state = typeof req.query.state === "string" ? req.query.state : "";
+  const cookieState = getCookie(req, "eb_discord_link_state");
+  const pending = discordLinkAuthorizations.get(state);
+  res.clearCookie("eb_discord_link_state", {
+    httpOnly: true, secure, sameSite: "lax", path: "/auth/discord",
+  });
+  if (!state || !cookieState || cookieState !== state || !pending || pending.expiresAt < Date.now()) {
+    discordLinkAuthorizations.delete(state);
+    return res.status(400).send(oauthErrorPage("Vinculação não confirmada", "A solicitação expirou ou não corresponde a esta sessão. Entre novamente e tente vincular o Discord."));
+  }
+  discordLinkAuthorizations.delete(state);
+  if (req.query.error) return res.redirect("/inicio?discord=cancelado");
+  const code = typeof req.query.code === "string" ? req.query.code : "";
+  if (!code) return res.status(400).send(oauthErrorPage("Resposta inválida", "O Discord não retornou o código de autorização."));
+  const config = await getDiscordOAuthConfig();
+  if (!config) return res.status(503).send(oauthErrorPage("Configuração ausente", "O aplicativo Discord não está configurado no servidor."));
+  try {
+    await requireDatabase();
+    const tokenBody = new URLSearchParams({
+      client_id: config.clientId,
+      client_secret: config.clientSecret,
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: config.redirectUri,
+    });
+    const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: tokenBody,
+      signal: AbortSignal.timeout(15000),
+    });
+    const token = await tokenResponse.json();
+    if (!tokenResponse.ok || typeof token.access_token !== "string") throw new Error("O Discord não autorizou a vinculação.");
+    const userResponse = await fetch("https://discord.com/api/users/@me", {
+      headers: { Authorization: "Bearer " + token.access_token, Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+    });
+    const discordUser = await userResponse.json();
+    if (!userResponse.ok || !/^\d{17,20}$/.test(String(discordUser.id || ""))) throw new Error("Não foi possível identificar a conta Discord.");
+    const discordUsername = String(discordUser.global_name || discordUser.username || "Usuário Discord").slice(0, 100);
+    await databasePool.query(
+      `INSERT INTO discord_links (roblox_user_id, discord_user_id, discord_username)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (roblox_user_id) DO UPDATE
+       SET discord_user_id = EXCLUDED.discord_user_id,
+           discord_username = EXCLUDED.discord_username,
+           updated_at = NOW()`,
+      [pending.robloxUserId, String(discordUser.id), discordUsername]
+    );
+    return res.redirect("/inicio?discord=vinculado");
+  } catch (error) {
+    console.error("Falha ao vincular Discord:", error.message);
+    return res.status(502).send(oauthErrorPage("Falha na vinculação", "Não foi possível concluir a vinculação. Confira a configuração do aplicativo Discord e tente novamente."));
+  }
+});
+
 app.get("/auth/roblox/iniciar", (req, res) => {
   const config = getOAuthConfig();
   if (!config) return res.status(503).send(oauthErrorPage("Login Roblox não configurado", "O login ainda precisa ser configurado pelo administrador do site. Nenhuma senha Roblox deve ser inserida neste site."));
@@ -1795,14 +1911,14 @@ button,input,select,textarea{font:inherit}
 
 function renderDashboard(res, content, title) {
   res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} | Quartel Geral</title><style>${dashboardCss}</style>${channelNavigationStyles}</head><body><aside class="sidebar" id="dashboard-sidebar"><div class="side-header"><div class="side-title">Quartel Geral</div></div><section class="account-card"><div class="account-row"><div class="account-avatar"><span id="fallback">?</span><img id="sidebar-avatar" alt="Avatar Roblox"></div><div><p id="sidebar-name" class="account-name">Verificando...</p><p id="sidebar-rank" class="account-rank">Carregando cargo</p></div></div></section><nav class="side-nav"><a href="/inicio" class="${title === "Início" ? "active" : ""}">⌂ &nbsp; Início</a><a href="/hierarquia" class="${title === "Hierarquia" ? "active" : ""}">♧ &nbsp; Hierarquia</a></nav></aside><button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Fechar menu" tabindex="-1"></button><div class="main-area"><header class="topbar"><button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false"><span aria-hidden="true">☰</span><span>MENU</span></button><a href="/sair">SAIR PARA O PORTAL</a></header><main class="dashboard">${content}</main></div><script>
-(()=>{let account;try{account=JSON.parse(sessionStorage.getItem("ebVerifiedRoblox")||"null")}catch(_e){}if(!account||typeof account.username!=="string")return location.replace("/entra-roblox?retorno="+encodeURIComponent(location.pathname));const rank=account.roleName||account.rank||"Cargo indisponível";document.getElementById("sidebar-name").textContent=account.username;document.getElementById("sidebar-rank").textContent=rank;const img=document.getElementById("sidebar-avatar");if(account.avatarUrl&&account.avatarUrl.startsWith("https://")){img.onload=()=>{img.style.display="block";document.getElementById("fallback").style.display="none"};img.src=account.avatarUrl}const welcome=document.getElementById("welcome-name"),welcomeRank=document.getElementById("welcome-rank"),welcomeAvatar=document.getElementById("welcome-avatar");if(welcome)welcome.textContent="Olá, "+account.username;if(welcomeRank)welcomeRank.textContent=rank;if(welcomeAvatar&&account.avatarUrl){welcomeAvatar.onload=()=>{welcomeAvatar.style.display="block";document.getElementById("welcome-fallback").style.display="none"};welcomeAvatar.src=account.avatarUrl}const yourRank=document.getElementById("your-rank");if(yourRank)yourRank.textContent="Sua patente: "+rank;if(document.getElementById("hierarchy-sections"))loadHierarchy(account)})();
+(()=>{let account;try{account=JSON.parse(sessionStorage.getItem("ebVerifiedRoblox")||"null")}catch(_e){}if(!account||typeof account.username!=="string")return location.replace("/entra-roblox?retorno="+encodeURIComponent(location.pathname));const rank=account.roleName||account.rank||"Cargo indisponível";document.getElementById("sidebar-name").textContent=account.username;document.getElementById("sidebar-rank").textContent=rank;const img=document.getElementById("sidebar-avatar");if(account.avatarUrl&&account.avatarUrl.startsWith("https://")){img.onload=()=>{img.style.display="block";document.getElementById("fallback").style.display="none"};img.src=account.avatarUrl}const welcome=document.getElementById("welcome-name"),welcomeRank=document.getElementById("welcome-rank"),welcomeAvatar=document.getElementById("welcome-avatar");if(welcome)welcome.textContent="Olá, "+account.username;if(welcomeRank)welcomeRank.textContent=rank;if(welcomeAvatar&&account.avatarUrl){welcomeAvatar.onload=()=>{welcomeAvatar.style.display="block";document.getElementById("welcome-fallback").style.display="none"};welcomeAvatar.src=account.avatarUrl}const yourRank=document.getElementById("your-rank");if(yourRank)yourRank.textContent="Sua patente: "+rank;if(document.getElementById("hierarchy-sections"))loadHierarchy(account);const discordStatus=document.getElementById("discord-link-status"),discordButton=document.getElementById("discord-link-button");if(discordStatus&&discordButton){fetch("/api/discord/vinculo",{cache:"no-store"}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao consultar vínculo");if(data.linked){discordStatus.textContent="Vinculado à conta Discord: "+data.discordUsername;discordButton.textContent="Vincular outra conta"}else{discordStatus.textContent="Nenhuma conta Discord vinculada."}}).catch(error=>{discordStatus.textContent=error.message;discordButton.style.display="none"})}})();
 async function loadHierarchy(account){const root=document.getElementById("hierarchy-sections");try{const response=await fetch("/api/roblox/hierarquia");const data=await response.json();if(!response.ok)throw Error(data.error||"Não foi possível carregar os cargos.");root.replaceChildren();for(const section of data.sections){const sectionEl=document.createElement("section");sectionEl.className="hierarchy-section";sectionEl.style.setProperty("--section-color",section.color);const heading=document.createElement("h3");heading.className="section-title";const dot=document.createElement("span");dot.className="section-dot";const text=document.createElement("span");text.textContent=section.title;heading.append(dot,text);sectionEl.append(heading);const grid=document.createElement("div");grid.className="rank-grid";for(const role of section.roles){const card=document.createElement("article");card.className="rank-card";const number=document.createElement("span");number.className="rank-number";number.textContent=role.rank;const meta=document.createElement("div");meta.className="rank-meta";const name=document.createElement("div");name.className="rank-name";name.textContent=role.name;const count=document.createElement("div");count.className="rank-count";count.textContent=Number(role.memberCount).toLocaleString("pt-BR")+(Number(role.memberCount)===1?" membro":" membros");meta.append(name,count);card.append(number,meta);grid.append(card)}sectionEl.append(grid);root.append(sectionEl)}}catch(error){root.textContent=error.message;root.classList.add("hierarchy-error")}}
 </script><script>
 (()=>{const sidebar=document.getElementById("dashboard-sidebar"),toggle=document.getElementById("mobile-menu-toggle"),backdrop=document.getElementById("sidebar-backdrop");if(!sidebar||!toggle||!backdrop)return;const mobile=()=>window.matchMedia("(max-width:760px)").matches;function setOpen(open){if(!mobile())open=false;sidebar.classList.toggle("is-open",open);backdrop.classList.toggle("is-visible",open);toggle.setAttribute("aria-expanded",String(open));toggle.querySelector("span:last-child").textContent=open?"FECHAR":"MENU";document.body.classList.toggle("menu-open",open)}toggle.addEventListener("click",()=>setOpen(!sidebar.classList.contains("is-open")));backdrop.addEventListener("click",()=>setOpen(false));sidebar.querySelectorAll(".side-nav a").forEach(link=>link.addEventListener("click",()=>setOpen(false)));document.addEventListener("keydown",event=>{if(event.key==="Escape")setOpen(false)});window.addEventListener("resize",()=>{if(!mobile())setOpen(false)})})();
 </script>${channelNavigationScript}</body></html>`);
 }
 
-app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="home-layout"><article class="welcome home-profile"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt="Avatar do jogador"></div><div class="home-profile-info"><span class="home-profile-label">PERFIL DO PERSONAGEM</span><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><div class="home-content"><nav class="home-shortcuts" aria-label="Acessos rápidos"><a class="home-shortcut" href="/regras"><span class="shortcut-icon">☷</span><span><strong>Regras</strong><small>Consulte as normas do Exército</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/discord"><span class="shortcut-icon">◉</span><span><strong>Discord</strong><small>Acesse a comunidade oficial</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/hierarquia"><span class="shortcut-icon">♧</span><span><strong>Hierarquia</strong><small>Consulte as patentes do grupo</small></span><span class="shortcut-arrow">›</span></a></nav><nav class="home-legal-links" aria-label="Informações legais"><a class="home-legal-card" href="/termos"><span class="legal-card-icon">§</span><span><strong>Termos de Serviço</strong><small>Leia as condições de uso do portal</small></span><span class="shortcut-arrow">›</span></a><a class="home-legal-card" href="/privacidade"><span class="legal-card-icon">◇</span><span><strong>Política de Privacidade</strong><small>Saiba como os dados são tratados</small></span><span class="shortcut-arrow">›</span></a></nav></div></section>`, "Início"));
+app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="home-layout"><article class="welcome home-profile"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt="Avatar do jogador"></div><div class="home-profile-info"><span class="home-profile-label">PERFIL DO PERSONAGEM</span><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><article class="welcome" style="display:block;min-height:0"><div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap"><div><h2 style="margin:0 0 7px">Vinculação do Discord</h2><p id="discord-link-status">Verificando vínculo...</p></div><a class="home-shortcut" id="discord-link-button" href="/auth/discord/iniciar" style="min-width:190px;justify-content:center">Vincular Discord</a></div></article><div class="home-content"><nav class="home-shortcuts" aria-label="Acessos rápidos"><a class="home-shortcut" href="/regras"><span class="shortcut-icon">☷</span><span><strong>Regras</strong><small>Consulte as normas do Exército</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/discord"><span class="shortcut-icon">◉</span><span><strong>Discord</strong><small>Acesse a comunidade oficial</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/hierarquia"><span class="shortcut-icon">♧</span><span><strong>Hierarquia</strong><small>Consulte as patentes do grupo</small></span><span class="shortcut-arrow">›</span></a></nav><nav class="home-legal-links" aria-label="Informações legais"><a class="home-legal-card" href="/termos"><span class="legal-card-icon">§</span><span><strong>Termos de Serviço</strong><small>Leia as condições de uso do portal</small></span><span class="shortcut-arrow">›</span></a><a class="home-legal-card" href="/privacidade"><span class="legal-card-icon">◇</span><span><strong>Política de Privacidade</strong><small>Saiba como os dados são tratados</small></span><span class="shortcut-arrow">›</span></a></nav></div></section>`, "Início"));
 
 app.get("/hierarquia", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">♧</span>Hierarquia</h1><div class="underline"></div><section class="hierarchy-hero"><div><h2>Exército Brasileiro</h2><p>Hierarquia militar(Não inclui juridicos).</p></div><div class="your-rank" id="your-rank">Sua patente: carregando...</div></section><div id="hierarchy-sections" class="hierarchy-sections"><p class="hierarchy-loading">Carregando hierarquia pública do grupo...</p></div><a class="group-link" href="${ROBLOX_GROUP_URL}" target="_blank" rel="noopener noreferrer">Abrir grupo oficial da Roblox ↗</a>`, "Hierarquia"));
 
