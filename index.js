@@ -1381,6 +1381,18 @@ const dashboardCss = `*{box-sizing:border-box}body{margin:0;min-height:100vh;col
   .side-nav a{flex-basis:100%}
   .dashboard{padding-right:10px;padding-left:10px}
 }
+
+.profile-column{display:grid;align-content:start;gap:13px;min-width:0}
+.home-shortcuts{display:grid;gap:9px}
+.home-shortcut{display:flex;align-items:center;gap:12px;min-width:0;padding:13px 15px;border:1px solid #ffffff1b;border-radius:13px;color:#eef5f0;background:linear-gradient(110deg,#1b2820,#151b18);text-decoration:none;transition:border-color .18s,transform .18s,background .18s}
+.home-shortcut:hover{transform:translateY(-2px);border-color:#42f59b88;background:#1b3024}
+.shortcut-icon{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;border:1px solid #42f59b66;border-radius:11px;color:#42f59b;background:#42f59b12;font-size:19px}
+.home-shortcut strong,.home-shortcut small{display:block}
+.home-shortcut strong{font-size:14px}
+.home-shortcut small{margin-top:4px;color:#9eafa4;font-size:11px;line-height:1.4}
+.shortcut-arrow{margin-left:auto;color:#42f59b;font-size:25px;line-height:1}
+@media(max-width:760px){.profile-column{width:100%}}
+@media(max-width:520px){.home-shortcut{padding:12px}.shortcut-icon{width:36px;height:36px;flex-basis:36px}}
 `;
 
 function renderDashboard(res, content, title) {
@@ -1390,7 +1402,7 @@ async function loadHierarchy(account){const root=document.getElementById("hierar
 </script>${channelNavigationScript}</body></html>`);
 }
 
-app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="grid"><article class="welcome"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt=""></div><div><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><a class="hierarchy-card" href="/hierarquia"><strong>Hierarquia</strong><span>Ver patentes e divisões do grupo</span></a></section>`, "Início"));
+app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="grid"><div class="profile-column"><article class="welcome"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt="Avatar do jogador"></div><div><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><nav class="home-shortcuts" aria-label="Acessos rápidos"><a class="home-shortcut" href="/regras"><span class="shortcut-icon">☷</span><span><strong>Regras</strong><small>Consulte as normas do Exército</small></span><span class="shortcut-arrow">›</span></a><a class="home-shortcut" href="/discord"><span class="shortcut-icon">◉</span><span><strong>Discord</strong><small>Acesse a comunidade oficial</small></span><span class="shortcut-arrow">›</span></a></nav></div><a class="hierarchy-card" href="/hierarquia"><strong>Hierarquia</strong><span>Ver patentes e divisões do grupo</span></a></section>`, "Início"));
 
 app.get("/hierarquia", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">♧</span>Hierarquia</h1><div class="underline"></div><section class="hierarchy-hero"><div><h2>Exército Brasileiro</h2><p>Hierarquia militar(Não inclui juridicos).</p></div><div class="your-rank" id="your-rank">Sua patente: carregando...</div></section><div id="hierarchy-sections" class="hierarchy-sections"><p class="hierarchy-loading">Carregando hierarquia pública do grupo...</p></div><a class="group-link" href="${ROBLOX_GROUP_URL}" target="_blank" rel="noopener noreferrer">Abrir grupo oficial da Roblox ↗</a>`, "Hierarquia"));
 
