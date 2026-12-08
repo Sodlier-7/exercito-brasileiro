@@ -2961,10 +2961,7 @@ if (process.env.DISCORD_TOKEN) {
   });
   discordBot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
-    syncRobloxGroupAudit();
-    setInterval(syncRobloxGroupAudit, 15000);
-    syncAllLinkedDiscordNicknames();
-    setInterval(syncAllLinkedDiscordNicknames, 5 * 60 * 1000);
+    console.log("Sincronização automática periódica desativada; os cargos serão atualizados por ação manual ou alteração de patente pelo site.");
   });
   discordBot.login(process.env.DISCORD_TOKEN).then(() => {
     console.log("Discord: solicitação de login aceita; aguardando ClientReady.");
