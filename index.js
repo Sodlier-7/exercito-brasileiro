@@ -115,7 +115,10 @@ function setSessionCookie(req, res, account) {
 
 function requireAuth(req, res, next) {
   const session = readSession(req);
-  if (!session) return res.status(401).json({ error: "Sua sessão expirou. Entre novamente com a Roblox." });
+  if (!session) {
+    if (req.method === "GET" && req.accepts("html")) return res.redirect("/entrar-roblox?erro=sessao");
+    return res.status(401).json({ error: "Sua sessão expirou. Entre novamente com a Roblox." });
+  }
   req.robloxSession = session;
   next();
 }
