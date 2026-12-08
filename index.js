@@ -604,6 +604,9 @@ async function banRobloxGroupMember(userId) {
 }
 
 async function processMemberAction(req, res, action) {
+  if(action==="punir") action=String(req.body.action||"");
+  if(!["rebaixar","exilio","ban"].includes(action)) return res.status(400).json({error:"Categoria de punição inválida."});
+  if(action==="ban" && Number(req.actorMembership&&req.actorMembership.roleRank)<17) return res.status(403).json({error:"Banimentos exigem Rank 17 ou superior."});
   const username = typeof req.body.username === "string" ? req.body.username.trim().replace(/^@/, "") : "";
   const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 160) : "";
   const selectedUserId = req.body.userId === undefined || req.body.userId === null || req.body.userId === "" ? "" : String(req.body.userId);
@@ -628,8 +631,9 @@ async function processMemberAction(req, res, action) {
 
     let resultMessage = "";
     if (action === "rebaixar") {
-      const targetRoleId = Number(req.body.roleId);
       const roles = await getGroupRoles();
+      const lowerRoles=roles.filter(role=>role.rank>0&&role.rank<membership.roleRank).sort((a,b)=>b.rank-a.rank);
+      const targetRoleId=Number(req.body.roleId)||Number(lowerRoles[0]&&lowerRoles[0].id);
       const targetRole = roles.find((role) => role.id === targetRoleId);
       if (!targetRole || targetRole.rank <= 0 || targetRole.rank >= membership.roleRank || targetRole.rank >= req.actorMembership.roleRank) {
         return res.status(400).json({ error: "Selecione uma patente válida, inferior à atual do militar e à sua própria patente." });
@@ -760,9 +764,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       {name:'Entregar',icon:'✦',key:'entregar'},
       {name:'Logs',icon:'▤',key:'logs'},
       {name:'Hierarquia',icon:'♧',key:'hierarquia'},
-      {name:'Rebaixamento',icon:'↓',key:'rebaixamento'},
-      {name:'Exílio',icon:'⛨',key:'exilio'},
-      {name:'Ban',icon:'※',key:'ban'}
+      {name:'Punição',icon:'⚖',key:'punicao'}
     ]}
   ];
 
@@ -771,9 +773,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     regras:{title:'Regras',icon:'≡',category:'Entrada',intro:'Consulte os documentos oficiais diretamente nesta página.',cards:[['Regras Gerais','Leia as orientações completas da organização.'],['Normas e Procedimentos','Confira os procedimentos oficiais aplicáveis aos membros.']],rules:true},
     entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Selecione o nick do militar e a nova patente. O bot atualizará o cargo no grupo Roblox substituindo automaticamente a patente anterior.',cards:[['Entrega','Informe o usuário Roblox e a nova patente.'],['Revogação','Cargos autorizados podem escolher uma patente de destino entre os Ranks 1 e 15.'],['Lote','Use o botão "+ Adicionar outra patente" para entregar várias de uma vez.']],deliver:true},
     logs:{title:'Logs',icon:'▤',category:'Exército Brasileiro',intro:'Consulte os registros de atividade e alterações realizadas no grupo Roblox.',cards:[['Auditoria Roblox','Os registros são carregados diretamente da auditoria do grupo.'],['Atualização','Use o botão para atualizar os registros mais recentes.']],logs:true},
-    rebaixamento:{title:'Rebaixamento',icon:'↓',category:'Exército Brasileiro',intro:'Informe o militar, selecione a patente inferior e registre o motivo do rebaixamento.',cards:[['Autorização','Apenas Rank 12 ou superior pode rebaixar.'],['Hierarquia','Só é possível rebaixar membros abaixo do seu Rank.'],['Registro','A ação também é registrada no Discord quando configurado.']],memberAction:'rebaixar'},
-    exilio:{title:'Exílio',icon:'⛨',category:'Exército Brasileiro',intro:'Remova um membro do grupo Roblox. O exílio não é a mesma coisa que o banimento.',cards:[['Autorização','Apenas Rank 12 ou superior pode exilar.'],['Hierarquia','Só é possível exilar membros abaixo do seu Rank.'],['Confirmação','Confira o nick e o motivo antes de executar.']],memberAction:'exilio'},
-    ban:{title:'Ban',icon:'※',category:'Exército Brasileiro',intro:'Aplique um banimento de membro no grupo Roblox. O banimento impede que a conta volte a entrar no grupo enquanto a restrição estiver ativa.',cards:[['Autorização','Apenas Rank 17 ou superior pode banir.'],['Hierarquia','Só é possível banir membros abaixo do seu Rank.'],['Confirmação','Confira o nick e o motivo antes de executar.']],memberAction:'ban'}
+    punicao:{title:'Punição',icon:'⚖',category:'Exército Brasileiro',intro:'Selecione o membro e a infração prevista nos documentos oficiais. O sistema identifica a medida disciplinar correspondente.',cards:[['Enquadramento','Escolha a base punitiva aplicável e informe o contexto.'],['Aplicação automática','A medida será definida pela categoria selecionada.'],['Registro','A ação e o motivo serão registrados nos logs.']],memberAction:'punicao'}
   };
 
   let inicioHTML=null;
@@ -1305,7 +1305,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         roleSelect.append(empty);
       }
     }
-    if(action==='rebaixar'){
+    if(action==='rebaixar'||action==='punicao'){
       const roleWrap=document.createElement('div');
       roleWrap.className='deliver-field';
       const roleLabel=document.createElement('label');
@@ -1317,6 +1317,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       placeholder.textContent='Carregando patentes...';
       roleSelect.append(placeholder);
       roleWrap.append(roleLabel,roleSelect);
+      roleWrap.hidden=action==='punicao';
       panel.append(roleWrap);
       try{
         const response=await fetch('/api/roblox/hierarquia');
@@ -1336,11 +1337,11 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         roleSelect.append(option);
       }
     }
-    const disciplinaryCategories={
-      rebaixar:[['R-07','Atingir três alertas verbais'],['R-08','Atingir três advertências escritas'],['R-09','Recusar fardamento correto'],['R-14','Insuficiência para a patente'],['R-15','Acusar sem provas ou falsificar evidências'],['R-16','Humilhar ou tratar alguém com descaso'],['R-22','Parcialidade em denúncia ou assunto interno'],['R-25','Inatividade de oficial por 15 dias'],['R-26','Comportamento agressivo, rude ou debochado'],['R-27','Conduta discriminatória'],['R-39','Afrontar ou desafiar superior'],['R-40','Recusar alerta e confrontar superior'],['R-41','Aplicar punição sem autorização'],['R-42','Conduta inadequada em área militar'],['R-50','Ausência gramatical extrema'],['R-51','Ausência gramatical'],['R-52','Abater membro sem justificativa'],['R-53','Abater civil durante recrutamento sem justificativa'],['R-55','Assédio por mensagens ou chamadas'],['R-57','Divulgação de conteúdo sugestivo'],['R-59','Uso de palavras de baixo-calão'],['CONSTITUIÇÃO','Descumprimento da Constituição — informar artigo']],
-      exilio:[['R-10','Infração de Grau IV cometida por Recruta'],['R-11','Atingir três exílios'],['R-17','Atos que desmoralizam o Exército'],['R-18','Uso de meios impróprios para obter vantagens'],['R-19','Troca de favores por tratamento preferencial'],['R-20','Omissão na aplicação de sanções'],['R-21','Uso mal-intencionado das bases punitivas'],['R-23','Participar de outro exército enquanto ativo no EB'],['R-24','Compartilhar conta enquanto ativo no EB'],['R-29','Vazamento de informações sigilosas'],['R-34','Uso de conta alternativa para cometer infrações'],['R-35','Uso mal-intencionado de permissões'],['R-36','Abuso de autoridade'],['R-38','Abuso de gamepass sendo militar'],['R-43','Xingamentos para ofender usuário'],['R-58','Criar instituição vinculada ao jogo sem autorização'],['CONSTITUIÇÃO','Infração da Constituição que prevê exílio — informar artigo']],
-      ban:[['R-12','Postar conteúdo NSFW'],['R-13','Postar conteúdo de cunho adulto'],['R-27','Conduta discriminatória'],['R-28','Uso de exploit'],['R-30','Divulgar informações falsas ou prejudiciais'],['R-31','Participar ou organizar raid contra o Exército'],['R-32','Abuso de comandos'],['R-33','Usar conta alternativa para contornar punição'],['R-37','Spawn kill'],['R-43','Xingamentos para ofender usuário'],['R-44','Invadir organização militar inimiga'],['R-46','Divulgar outro Exército por mensagem privada'],['R-47','Divulgar servidores sem consentimento'],['R-48','Divulgar informações falsas para prejudicar alguém'],['R-49','Divulgar dados pessoais'],['R-54','Apologia a crimes ou incitação ao ódio'],['R-56','Importunação sexual'],['CONSTITUIÇÃO','Infração da Constituição que prevê banimento — informar artigo']]
-    };
+    const disciplinaryCategories=[
+      ['R-08','Atingir três advertências escritas','rebaixar'],['R-14','Insuficiência para a patente','rebaixar'],['R-15','Acusar sem provas ou falsificar evidências','rebaixar'],['R-16','Humilhar ou tratar alguém com descaso','rebaixar'],['R-22','Parcialidade em denúncia ou assunto interno','rebaixar'],['R-25','Inatividade de oficial por 15 dias','rebaixar'],
+      ['R-10','Infração de Grau IV cometida por Recruta','exilio'],['R-11','Atingir três exílios','exilio'],['R-17','Atos que desmoralizam o Exército','exilio'],['R-18','Uso de meios impróprios para obter vantagens','exilio'],['R-19','Troca de favores por tratamento preferencial','exilio'],['R-20','Omissão na aplicação de sanções disciplinares','exilio'],['R-21','Uso mal-intencionado das bases punitivas','exilio'],['R-23','Participar de outro exército enquanto ativo no EB','exilio'],['R-24','Compartilhar conta enquanto ativo no EB','exilio'],['R-27','Conduta discriminatória','exilio'],['R-29','Vazamento de informações sigilosas','exilio'],['R-34','Uso de conta alternativa para cometer infrações','exilio'],['R-35','Uso mal-intencionado de permissões','exilio'],['R-36','Abuso de autoridade','exilio'],['R-37','Spawn kill','exilio'],['R-38','Abuso de gamepass sendo militar','exilio'],['R-43','Xingamentos para ofender usuário','exilio'],['R-58','Instituição vinculada ao jogo sem autorização','exilio'],
+      ['R-12','Postar conteúdo NSFW','ban'],['R-13','Postar conteúdo de cunho adulto','ban'],['R-28','Uso de exploit','ban'],['R-30','Divulgar informações falsas ou prejudiciais','ban'],['R-31','Participar ou organizar raid contra o Exército','ban'],['R-32','Abuso de comandos','ban'],['R-33','Usar conta alternativa para contornar punição','ban'],['R-44','Invadir organização militar inimiga','ban'],['R-46','Divulgar outro Exército por mensagem privada','ban'],['R-48','Divulgar informações falsas para prejudicar alguém','ban'],['R-49','Divulgar dados pessoais','ban'],['R-54','Apologia a crimes ou incitação ao ódio','ban'],['R-56','Importunação sexual','ban']
+    ];
     const reasonWrap=document.createElement('div');
     reasonWrap.className='deliver-field';
     const reasonLabel=document.createElement('label');
@@ -1351,12 +1352,13 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     reasonPlaceholder.value='';
     reasonPlaceholder.textContent='Selecione a base punitiva...';
     reasonInput.append(reasonPlaceholder);
-    (disciplinaryCategories[action]||[]).forEach(([code,description])=>{
+    disciplinaryCategories.forEach(([code,description,measure])=>{
       const option=document.createElement('option');
-      option.value=code+' — '+description;
+      option.value=code+' — '+description+'|'+measure;
       option.textContent=code+' · '+description;
       reasonInput.append(option);
     });
+    reasonInput.addEventListener('change',()=>{const measure=reasonInput.value.split('|').pop();if(roleSelect)roleSelect.closest('.deliver-field').hidden=measure!=='rebaixar';});
     const reasonDetails=document.createElement('input');
     reasonDetails.className='deliver-input';
     reasonDetails.maxLength=160;
@@ -1378,7 +1380,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     const submit=document.createElement('button');
     submit.type='button';
     submit.className='channel-action';
-    submit.textContent=action==='rebaixar'?'Confirmar rebaixamento':action==='exilio'?'Confirmar exílio':'Confirmar banimento';
+    submit.textContent='Aplicar punição';
     const result=document.createElement('div');
     result.className='deliver-results';
     actions.append(submit);
@@ -1388,14 +1390,17 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       result.replaceChildren();
       const username=usernameInput.value.trim().replace(/^@/,'');
       const selectedUserId=usernameInput.dataset.robloxUserId||'';
-      if(!username||!selectedUserId||(roleSelect&&!roleSelect.value)){
+      const selectedMeasure=reasonInput.value.split('|').pop();
+      if(!username||!selectedUserId||(selectedMeasure==='rebaixar'&&roleSelect&&!roleSelect.value)){
         const error=document.createElement('div');
         error.className='deliver-result-item err';
         error.textContent='Pesquise e selecione um membro da lista'+(roleSelect?' e escolha a patente inferior.':'.');
         result.append(error);
         return;
       }
-      const confirmed=window.confirm('Confirma '+(action==='rebaixar'?'o rebaixamento':action==='exilio'?'o exílio':'o banimento')+' de @'+username+'?');
+      if(!reasonInput.value){const error=document.createElement('div');error.className='deliver-result-item err';error.textContent='Selecione uma categoria do regulamento disciplinar.';result.append(error);return;}
+      const selectedMeasure=reasonInput.value.split('|').pop();
+      const confirmed=window.confirm('Confirma a medida disciplinar ('+selectedMeasure+') para @'+username+'?');
       if(!confirmed)return;
       submit.disabled=true;
       submit.textContent='Processando...';
@@ -1407,14 +1412,9 @@ const channelNavigationScript = `<script id="channel-navigation-script">
           result.append(error);
           return;
         }
-        const reason=reasonInput.value+(reasonDetails.value.trim()?' | '+reasonDetails.value.trim():'');
-        const payload={username,userId:selectedUserId,reason};
-        if(roleSelect)payload.roleId=Number(roleSelect.value);
-        const response=await fetch('/api/roblox/'+(action==='rebaixar'?'patentes/rebaixar':action==='exilio'?'membros/exilar':'membros/banir'),{
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(payload)
-        });
+        const reason=reasonInput.value.split('|')[0]+(reasonDetails.value.trim()?' | '+reasonDetails.value.trim():'');
+        const payload={username,userId:selectedUserId,reason,action:selectedMeasure};
+        const response=await fetch('/api/roblox/membros/punir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||'Não foi possível executar a ação.');
         const ok=document.createElement('div');
@@ -1427,6 +1427,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         memberInfo.replaceChildren();
         suggestions.replaceChildren();
         if(roleSelect)populateLowerRanks(0);
+        if(roleSelect)roleSelect.closest('.deliver-field').hidden=true;
         reasonInput.value='';
         reasonDetails.value='';
         updateActionDate();
@@ -1437,7 +1438,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         result.append(err);
       }finally{
         submit.disabled=false;
-        submit.textContent=action==='rebaixar'?'Confirmar rebaixamento':action==='exilio'?'Confirmar exílio':'Confirmar banimento';
+        submit.textContent='Aplicar punição';
       }
     });
   }
@@ -1854,6 +1855,10 @@ app.get("/api/roblox/logs", requireAuth, requireActionRank(9, "consultar os logs
   }
 });
 
+app.post("/api/roblox/membros/punir", requireAuth, requireActionRank(12, "aplicar punições"), async (req, res) => {
+  return processMemberAction(req,res,"punir");
+});
+
 app.post("/api/roblox/patentes/rebaixar", requireAuth, requireActionRank(12, "rebaixar membros"), async (req, res) => {
   return processMemberAction(req, res, "rebaixar");
 });
@@ -2247,7 +2252,7 @@ app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="
 
 app.get("/hierarquia", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">♧</span>Hierarquia</h1><div class="underline"></div><section class="hierarchy-hero"><div><h2>Exército Brasileiro</h2><p>Hierarquia militar(Não inclui juridicos).</p></div><div class="your-rank" id="your-rank">Sua patente: carregando...</div></section><div id="hierarchy-sections" class="hierarchy-sections"><p class="hierarchy-loading">Carregando hierarquia pública do grupo...</p></div><a class="group-link" href="${ROBLOX_GROUP_URL}" target="_blank" rel="noopener noreferrer">Abrir grupo oficial da Roblox ↗</a>`, "Hierarquia"));
 
-app.get(["/discord", "/regras", "/entregar", "/logs", "/rebaixamento", "/exilio", "/ban"], requireAuth, (_req, res) => {
+app.get(["/discord", "/regras", "/entregar", "/logs", "/punicao"], requireAuth, (_req, res) => {
   renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="grid"><article class="welcome"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt=""></div><div><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><a class="hierarchy-card" href="/hierarquia"><strong>Hierarquia</strong><span>Ver patentes e divisões do grupo</span></a></section>`, "Início");
 });
 
