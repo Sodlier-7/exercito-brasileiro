@@ -1,5 +1,9 @@
 require("dotenv").config();
 
+require("./roblox-oauth.js");
+require("./legal-pages.js");
+require("./dashboard-ui.js");
+
 const crypto = require("crypto");
 const express = require("express");
 const { Client, Events, GatewayIntentBits } = require("discord.js");
