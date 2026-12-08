@@ -2270,6 +2270,75 @@ app.get("/api/painel/cargos", requireAuth, requireRoleManagerOwner, async (req, 
   }
 });
 
+app.post("/api/painel/cargos/criar-lista", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-bulk-create", 2, 60000), async (req, res) => {
+  try {
+    const { guild } = await getManageableDiscordGuild(req.body?.guildId);
+    const roleNames = [
+  "Praças Do Exército - ExBr",
+  "Graduados - ExBr",
+  "Praças - Especiais",
+  "Oficiais Subalternos - ExBr",
+  "Oficiais Intermediário",
+  "Oficiais Superiores - Exbr",
+  "[SAREx] Serviço de Assistência Religiosa Do Exército",
+  "C.E.E | Corregedoria Geral Do Exército",
+  "(CDE) Centro Divisional Do Exército",
+  "[CGEx] Corregedoria Geral Do Exército",
+  "Vice Presidente",
+  "Presidente",
+  "[CBJA] Conselho Brasileiro De Justiça e Advogacia",
+  "Advogado - Supremo Tribunal",
+  "[M-STF] Ministro Supremo Tribunal",
+  "[STM] Supremo Tribunal Militar",
+  "[STF] Supremo Tribunal Federal",
+  "Vice Presidente Supremo Tribunal",
+  "Presidente Supremo Tribunal",
+  "Juiz Supremo Tribunal",
+  "Oficiais Generais - ExBr",
+  "[Dev-T] Developer Teste",
+  "[MD] Ministro Defesa",
+  "[SGEx] Secretária Geral Do Exército",
+  "[EM] Estado Maior",
+  "[IME] Militares da engenharia",
+  "[AE] Administração De Elite Do Exército",
+  "Departamento de Engenharia Administrativa",
+  "[CA] Comando Administrativo Geral",
+  "[DRT-AF] Diretor E fundador Departamentos Administrativos de suporte do Exército (somente até Diretor)",
+  "Administração [Chaves]",
+  "Auxiliadores Administração [Chaves]",
+  "Dono Administração [Chaves]",
+  "Alto Escalão - ExBr",
+  "[Dev] Developer",
+  "Sub Holder",
+  "Holder",
+  "Vice Presidente Supremo",
+  "Presidente Supremo",
+  "Sub Creator Of Exército",
+  "Creator Of Exército"
+];
+    const existingNames = new Set(guild.roles.cache.map(role => role.name.trim().toLocaleLowerCase("pt-BR")));
+    const created = [];
+    const skipped = [];
+    for (const name of roleNames) {
+      const normalized = name.trim().toLocaleLowerCase("pt-BR");
+      if (existingNames.has(normalized)) {
+        skipped.push(name);
+        continue;
+      }
+      const role = await guild.roles.create({
+        name,
+        permissions: [],
+        reason: "Criação inicial dos cargos institucionais pelo gerenciador exclusivo do portal Roblox"
+      });
+      existingNames.add(normalized);
+      created.push({ id: role.id, name: role.name });
+    }
+    res.json({ success: true, created, skipped, total: roleNames.length });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Não foi possível criar a lista de cargos." });
+  }
+});
+
 app.post("/api/painel/cargos", requireAuth, requireRoleManagerOwner, rateLimit("role-manager-create", 15, 60000), async (req, res) => {
   try {
     const { guild, botMember } = await getManageableDiscordGuild(req.body?.guildId);
