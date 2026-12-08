@@ -587,6 +587,21 @@ async function requireRoleManagerOwner(req, res, next) {
   }
 }
 
+const SITE_MAINTENANCE_MODE = process.env.SITE_MAINTENANCE_MODE !== "false";
+const maintenancePage = `<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111710"><title>Em manutenção | Exército Brasileiro</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;color:#edf0e7;background:radial-gradient(ellipse at 50% 0%,#39452a55,transparent 45%),#101510;font-family:Inter,system-ui,Arial,sans-serif}.card{width:min(100%,560px);padding:38px;border:1px solid #a3b18a45;border-radius:18px;background:linear-gradient(145deg,#1b251c,#141b15);box-shadow:0 24px 70px #0007;text-align:center}.mark{display:grid;place-items:center;width:54px;height:54px;margin:0 auto 22px;border:1px solid #c7a86a;border-radius:13px;color:#c7a86a;font-weight:950;letter-spacing:1px}.eyebrow{margin:0 0 10px;color:#c7a86a;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase}h1{margin:0;font-size:clamp(27px,6vw,36px)}.description{margin:14px 0 24px;color:#b6c1aa;font-size:14px;line-height:1.7}.line{width:54px;height:2px;margin:0 auto 22px;background:#c7a86a}.admin{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 17px;border:1px solid #c7a86a;border-radius:9px;color:#171a13;background:linear-gradient(135deg,#d7bd83,#b99a5e);font-size:12px;font-weight:850;text-decoration:none}.foot{margin:22px 0 0;color:#7f8b79;font-size:11px}
+</style></head><body><main class="card"><div class="mark">EB</div><p class="eyebrow">Portal oficial · Exército Brasileiro</p><h1>Estamos em manutenção</h1><div class="line"></div><p class="description">O portal está temporariamente fechado enquanto realizamos ajustes e atualizações. Em breve, estará disponível novamente.</p><a class="admin" href="/auth/roblox/iniciar">Acesso administrativo</a><p class="foot">Agradecemos pela compreensão.</p></main></body></html>`;
+
+app.use((req, res, next) => {
+  if (!SITE_MAINTENANCE_MODE) return next();
+  if (req.path === "/auth/roblox/iniciar" || req.path === "/auth/roblox/callback") return next();
+  const session = readSession(req);
+  if (!session) return res.status(503).type("html").send(maintenancePage);
+  req.robloxSession = session;
+  return requireRoleManagerOwner(req, res, next);
+});
+
+
 const ROLE_MANAGER_PERMISSION_OPTIONS = [
   ["ViewChannel", "Ver canais"],
   ["SendMessages", "Enviar mensagens"],
