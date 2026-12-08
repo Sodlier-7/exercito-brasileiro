@@ -557,17 +557,21 @@ async function syncRobloxGroupAudit() {
       if (!inserted.rowCount || bootstrap) continue;
       try {
         const targetId = getAuditTargetId(entry);
-        const expectedAction = String(entry.actionType || entry.action || "");
+        const expectedAction = String(entry.actionType || entry.action || "").toLowerCase().replace(/[^a-z0-9]/g, "");
         if (targetId) {
-          const attribution = await databasePool.query(
-            `SELECT id
+          const attributions = await databasePool.query(
+            `SELECT action_type
              FROM roblox_site_actions
-             WHERE target_user_id = $1 AND action_type = $2
-               AND matched_at IS NOT NULL AND created_at >= NOW() - INTERVAL '15 minutes'
-             ORDER BY created_at DESC LIMIT 1`,
-            [targetId, expectedAction]
+             WHERE target_user_id = $1
+               AND matched_at IS NOT NULL
+               AND created_at >= NOW() - INTERVAL '15 minutes'
+             ORDER BY created_at DESC LIMIT 10`,
+            [targetId]
           );
-          if (attribution.rowCount) continue;
+          const isSiteAction = attributions.rows.some(row =>
+            String(row.action_type || "").toLowerCase().replace(/[^a-z0-9]/g, "") === expectedAction
+          );
+          if (isSiteAction) continue;
         }
         await channel.send({ embeds: [buildRobloxAuditEmbed(entry)], allowedMentions: { parse: [] } });
       } catch (sendError) {
