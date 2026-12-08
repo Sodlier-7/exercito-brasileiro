@@ -1636,12 +1636,36 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       option.textContent=code+' · '+description;
       reasonInput.append(option);
     });
-    reasonInput.addEventListener('change',()=>{const measure=reasonInput.value.split('|').pop();if(roleSelect)roleSelect.closest('.deliver-field').hidden=measure!=='rebaixar';});
+    const actionPreview=document.createElement('div');
+    actionPreview.className='deliver-field';
+    actionPreview.hidden=true;
+    const actionPreviewTitle=document.createElement('strong');
+    actionPreviewTitle.textContent='O que acontecerá com o membro';
+    const actionPreviewText=document.createElement('div');
+    actionPreview.append(actionPreviewTitle,actionPreviewText);
+    const updateActionPreview=()=>{
+      const measure=reasonInput.value.split('|').pop();
+      if(roleSelect)roleSelect.closest('.deliver-field').hidden=measure!=='rebaixar';
+      actionPreview.hidden=!reasonInput.value;
+      if(!reasonInput.value){actionPreviewText.textContent='';return;}
+      if(measure==='rebaixar'){
+        const selectedRole=roleSelect&&roleSelect.selectedOptions&&roleSelect.selectedOptions[0];
+        actionPreviewText.textContent='A patente atual será substituída pela patente inferior selecionada. '+(roleSelect&&roleSelect.value?'Nova patente: '+selectedRole.textContent+'.':'Selecione a nova patente inferior para visualizar a alteração.');
+      }else if(measure==='exilio'){
+        actionPreviewText.textContent='O membro será removido do grupo Roblox Exército Brasileiro.';
+      }else if(measure==='ban'){
+        actionPreviewText.textContent='O membro será banido do grupo Roblox Exército Brasileiro e não poderá entrar novamente enquanto o banimento estiver ativo.';
+      }else{
+        actionPreviewText.textContent='';
+      }
+    };
+    reasonInput.addEventListener('change',updateActionPreview);
+    if(roleSelect)roleSelect.addEventListener('change',updateActionPreview);
     const reasonDetails=document.createElement('input');
     reasonDetails.className='deliver-input';
     reasonDetails.maxLength=160;
     reasonDetails.placeholder='Complemento (opcional): artigo, contexto ou observação';
-    reasonWrap.append(reasonLabel,reasonInput,reasonDetails);
+    reasonWrap.append(reasonLabel,reasonInput,actionPreview,reasonDetails);
     const dateWrap=document.createElement('div');
     dateWrap.className='deliver-field';
     const dateLabel=document.createElement('label');
