@@ -271,7 +271,7 @@ async function robloxBotRequest(method, endpoint, body) {
   const options = { method, headers, signal: AbortSignal.timeout(12000) };
   if (body !== undefined) options.body = JSON.stringify(body);
   let response = await fetch(endpoint, options);
-  if (response.status === 403 && method !== "GET") {
+  if (response.status === 403) {
     const csrfToken = response.headers.get("x-csrf-token");
     if (csrfToken) {
       headers["x-csrf-token"] = csrfToken;
@@ -760,7 +760,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         const response=await fetch('/api/roblox/logs?'+query.toString(),{headers:{Accept:'application/json'}});
         const data=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error(data.error||'Não foi possível carregar os logs. Verifique a permissão de auditoria da conta bot.');
-        const entries=Array.isArray(data.data)?data.data:[];
+        const entries=Array.isArray(data.data)?data.data:Array.isArray(data.auditLog)?data.auditLog:Array.isArray(data.results)?data.results:null;if(!entries)throw new Error('A Roblox retornou um formato de auditoria inesperado. Atualize a página ou tente novamente.');
         if(!entries.length&&reset){
           const empty=document.createElement('div');
           empty.className='deliver-result-item';
@@ -774,18 +774,20 @@ const channelNavigationScript = `<script id="channel-navigation-script">
           const title=document.createElement('strong');
           title.textContent=labels[action]||humanize(action)||'Atividade do grupo';
           const actorUser=entry.actor&&entry.actor.user;
-          const actor=actorUser&&actorUser.username||entry.actor&&entry.actor.username||'Responsável não informado';
-          const actorRole=entry.actor&&entry.actor.role&&entry.actor.role.name;
-          const description=describe(entry.description||entry.changeDescription||entry.details);
-          const target=entry.user&&entry.user.username||entry.target&&entry.target.username||'';
-          const created=entry.created||entry.timestamp||entry.createTime||'';
-          const parsedDate=created?new Date(created):null;
+          const actor=actorUser&&(actorUser.username||actorUser.displayName||actorUser.name)||entry.actor&&(entry.actor.username||entry.actor.name)||entry.actorUser&& (entry.actorUser.username||entry.actorUser.name)||entry.actorUserId||'Responsável não informado';
+          const actorRole=entry.actor&&entry.actor.role&&(entry.actor.role.name||entry.actor.role.displayName)||entry.actorRole&&entry.actorRole.name;
+          const description=describe(entry.description||entry.changeDescription||entry.details||entry.newRole||entry.oldRole||entry.metadata);
+          const targetUser=entry.user||entry.target||entry.affectedUser||entry.member||{};
+          const target=targetUser.username||targetUser.displayName||targetUser.name||entry.userId||entry.targetUserId||'';
+          const created=entry.created||entry.createdAt||entry.timestamp||entry.createTime||entry.createdOn||'';
+          const dateInput=typeof created==='number'&&created<1000000000000?created*1000:created;
+          const parsedDate=dateInput?new Date(dateInput):null;
           const date=parsedDate&&!Number.isNaN(parsedDate.getTime())?parsedDate.toLocaleString('pt-BR'):'Data não informada';
           card.append(title);
           [line('Responsável',actor+(actorRole?' ('+actorRole+')':'')),line('Membro',target),line('Detalhes',description),line('Data',date)].filter(Boolean).forEach(item=>card.append(item));
           list.append(card);
         });
-        cursor=data.nextPageCursor||null;
+        cursor=data.nextPageCursor||data.nextCursor||null;
         status.textContent='Registros carregados nesta página: '+entries.length+'. '+(cursor?'Existem mais registros.':'Fim dos registros disponíveis.');
         const previous=panel.querySelector('.logs-more');
         if(previous)previous.remove();
@@ -1093,7 +1095,7 @@ app.get("/auth/roblox/callback", async (req, res) => {
     const account = { userId, username, displayName, avatarUrl, ...membership, verifiedWith: "roblox-oauth" };
     setSessionCookie(req, res, account);
     res.set("Cache-Control", "no-store");
-    return res.status(200).send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login confirmado</title></head><body><p>Login confirmado. Redirecionando…</p><script>try{const account=${safeJson(JSON.stringify(account))};sessionStorage.setItem("ebVerifiedRoblox",JSON.stringify(account));let saved=[];try{saved=JSON.parse(localStorage.getItem("ebSavedRobloxAccounts")||"[]")}catch(_e){}if(!Array.isArray(saved))saved=[];saved=saved.filter(item=>item&&String(item.userId)!==String(account.userId));saved.unshift({userId:account.userId,username:account.username,displayName:account.displayName,avatarUrl:account.avatarUrl});localStorage.setItem("ebSavedRobloxAccounts",JSON.stringify(saved.slice(0,10)));location.replace(${safeJson(LOGIN_PATH)})}catch(e){location.replace("/entra-roblox")}</script></body></html>`);
+    return res.status(200).send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Login confirmado</title></head><body><p>Login confirmado. Redirecionando para o painel…</p><script>const account=${safeJson(account)};try{sessionStorage.setItem("ebVerifiedRoblox",JSON.stringify(account));let saved=[];try{saved=JSON.parse(localStorage.getItem("ebSavedRobloxAccounts")||"[]")}catch(_e){}if(!Array.isArray(saved))saved=[];saved=saved.filter(item=>item&&String(item.userId)!==String(account.userId));saved.unshift({userId:account.userId,username:account.username,displayName:account.displayName,avatarUrl:account.avatarUrl});localStorage.setItem("ebSavedRobloxAccounts",JSON.stringify(saved.slice(0,10)))}catch(_storageError){}location.replace(${safeJson(LOGIN_PATH)});</script></body></html>`);
   } catch (error) {
     console.error("Falha no login OAuth Roblox:", error.message);
     return res.status(502).send(oauthErrorPage("Falha no login Roblox", "Não foi possível concluir a autorização. Tente novamente; não informe sua senha Roblox neste site."));
