@@ -1,7 +1,7 @@
 <section class="role-manager">
   <header class="rm-header">
-    <div><span class="rm-eyebrow">ADMINISTRAÇÃO DO DISCORD</span><h1>Gerenciador de cargos</h1><p>Crie, edite, organize e exclua os cargos que estão abaixo do cargo mais alto do bot.</p></div>
-    <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap"><a href="/painel/logs" class="rm-lock" style="text-decoration:none">▤ Logs de entrada</a><a href="/painel/ticket" class="rm-lock" style="text-decoration:none">▣ Sistema de tickets</a><span class="rm-lock">Acesso exclusivo · luis12e3672</span></div>
+    <div><span class="rm-eyebrow">PAINEL DO SERVIDOR</span><h1>Gerenciador de cargos</h1><p>Aqui você pode cuidar dos cargos do servidor. Só aparecem os que o bot consegue gerenciar.</p></div>
+    <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap"><a href="/painel/logs" class="rm-lock" style="text-decoration:none">▤ Logs de entrada</a><a href="/painel/ticket" class="rm-lock" style="text-decoration:none">▣ Sistema de tickets</a><span class="rm-lock">Área restrita · administrador</span></div>
   </header>
   <div class="rm-toolbar">
     <label>Servidor Discord<select id="rm-server"><option value="">Carregando servidores...</option></select></label>
@@ -21,8 +21,8 @@
     </form>
   </section>
   <section class="rm-list-section">
-    <div class="rm-section-heading"><div><span class="rm-eyebrow">HIERARQUIA</span><h2>Cargos gerenciáveis</h2><p>Somente cargos abaixo do bot aparecem nesta lista.</p></div><span id="rm-count" class="rm-count">0 cargos</span></div>
-    <div id="rm-roles" class="rm-roles"><div class="rm-empty">Selecione um servidor para carregar os cargos.</div></div>
+    <div class="rm-section-heading"><div><span class="rm-eyebrow">HIERARQUIA</span><h2>Cargos gerenciáveis</h2><p>A lista mostra os cargos que o bot tem permissão para alterar.</p></div><span id="rm-count" class="rm-count">0 cargos</span></div>
+    <div id="rm-roles" class="rm-roles"><div class="rm-empty">Escolha o servidor para ver os cargos disponíveis.</div></div>
   </section>
 </section>
 <style>
@@ -54,6 +54,17 @@
 .rm-button:hover{transform:translateY(-1px);filter:brightness(1.08)}
 .rm-button:focus-visible,.rm-toolbar select:focus-visible,.rm-fields input:focus-visible{outline:2px solid #d5bd80;outline-offset:2px}
 @media(max-width:650px){.rm-header{padding:18px}.rm-role-card{padding:15px}}
+/* Acabamento mais natural: menos brilho e textos mais legíveis */
+.role-manager{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.rm-header{background:#20271f!important;border-color:#59634b!important;box-shadow:none!important}
+.rm-eyebrow{letter-spacing:1px!important;font-weight:750!important}
+.rm-header h1,.rm-section-heading h2{letter-spacing:0!important}
+.rm-header p,.rm-section-heading p{line-height:1.65!important}
+.rm-lock,.rm-count{border-radius:8px!important;letter-spacing:0!important;text-transform:none!important}
+.rm-toolbar,.rm-create,.rm-role-card{background:#171e18!important;box-shadow:none!important}
+.rm-button{letter-spacing:0!important;font-weight:750!important}
+.rm-primary{background:#c5a65e!important;color:#171a11!important}
+.rm-empty{border-style:solid!important;text-align:left!important;line-height:1.6!important}
 </style>
 <script>
 (()=>{
