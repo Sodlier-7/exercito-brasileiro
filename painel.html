@@ -2,103 +2,78 @@
   <h1 class="page-title"><span class="home-icon">⚙</span>Painel Administrativo</h1>
   <div class="underline"></div>
   <div class="panel-intro">
-    <div><span class="panel-eyebrow">ADMINISTRAÇÃO</span><h2>Gerador de embeds</h2><p>Configure e publique mensagens oficiais no canal de verificação do Discord.</p></div>
+    <div><span class="panel-eyebrow">ADMINISTRAÇÃO</span><h2>Central de webhooks e embeds</h2><p>Configure cada canal pelo ID, personalize o webhook e publique mensagens oficiais.</p></div>
     <span class="panel-lock">Acesso restrito</span>
   </div>
   <div class="panel-grid">
     <article class="welcome panel-card">
-      <div class="panel-card-heading"><div><span class="panel-eyebrow">CONFIGURAÇÃO</span><h3>Mensagem do Discord</h3></div><span class="panel-icon">✎</span></div>
-      <div id="webhook-status" class="webhook-status" role="status">Verificando webhook...</div>
-      <button class="panel-button secondary" id="create-webhook" type="button">Criar webhook no canal</button>
-      <form id="webhook-form" class="webhook-form">
-        <label>Título do embed<input id="embed-title" maxlength="256" required value="Site Oficial"></label>
-        <label>Descrição<textarea id="embed-description" maxlength="4000" rows="6">Acesse o site oficial do Exército Brasileiro e sincronize sua conta Roblox com o Discord.</textarea><small>Até 4.000 caracteres.</small></label>
-        <label>Cor do embed<div class="color-control"><input id="embed-color" type="color" value="#42f59b"><output id="color-value">#42F59B</output></div></label>
-        <label>Imagem principal <span class="optional">OPCIONAL</span><input id="embed-image" type="url" placeholder="https://..."></label>
-        <label>Miniatura <span class="optional">OPCIONAL</span><input id="embed-thumbnail" type="url" placeholder="https://..."></label>
-        <div class="fixed-button"><strong>Botão incluído automaticamente</strong><span>Sincronizar conta</span><small>Direciona o usuário para https://ebdobiel.onrender.com/inicio</small></div>
-        <button class="panel-button primary" id="send-embed" type="submit">Enviar embed para o Discord</button>
-      </form>
+      <div class="panel-card-heading"><div><span class="panel-eyebrow">01 · DESTINO</span><h3>Configuração do canal</h3></div><span class="panel-icon">#</span></div>
+      <label class="field-label">ID do canal Discord<input id="channel-id" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Ex.: 123456789012345678"></label>
+      <p class="field-help">Ative o Modo Desenvolvedor no Discord, clique com o botão direito no canal e escolha “Copiar ID do canal”.</p>
+      <label class="field-label">Nome do webhook<input id="webhook-name" maxlength="80" value="Portal Oficial" placeholder="Nome exibido nas mensagens"></label>
+      <label class="field-label">Foto de perfil do webhook <span class="optional">OPCIONAL</span><input id="avatar-url" type="url" placeholder="https://..."></label>
+      <div class="webhook-profile"><img id="avatar-preview" alt="Prévia da foto do webhook"><span id="avatar-fallback">PO</span><div><strong id="name-preview">Portal Oficial</strong><small>Prévia do perfil do webhook</small></div></div>
+      <div id="webhook-status" class="webhook-status" role="status">Informe o ID do canal para consultar o webhook.</div>
+      <div class="action-row"><button class="panel-button secondary" id="check-webhook" type="button">Consultar canal</button><button class="panel-button primary" id="create-webhook" type="button">Criar / atualizar webhook</button></div>
       <p id="webhook-message" class="panel-message" role="status" aria-live="polite"></p>
     </article>
+    <article class="welcome panel-card">
+      <div class="panel-card-heading"><div><span class="panel-eyebrow">02 · CONTEÚDO</span><h3>Editor de embed</h3></div><span class="panel-icon">✎</span></div>
+      <form id="webhook-form" class="webhook-form">
+        <label class="field-label">Título do embed<input id="embed-title" maxlength="256" required value="Comunicado Oficial"></label>
+        <label class="field-label">Descrição<textarea id="embed-description" maxlength="4000" rows="5" placeholder="Escreva o conteúdo da mensagem..."></textarea><small>Até 4.000 caracteres.</small></label>
+        <label class="field-label">Cor do embed<div class="color-control"><input id="embed-color" type="color" value="#42f59b"><output id="color-value">#42F59B</output></div></label>
+        <div class="two-fields">
+          <label class="field-label">Autor <span class="optional">OPCIONAL</span><input id="embed-author" maxlength="256" placeholder="Nome do autor"></label>
+          <label class="field-label">Rodapé<input id="embed-footer" maxlength="2048" value="Portal Oficial · Exército Brasileiro"></label>
+        </div>
+        <label class="field-label">Ícone do autor <span class="optional">OPCIONAL</span><input id="author-icon" type="url" placeholder="https://..."></label>
+        <label class="field-label">Ícone do rodapé <span class="optional">OPCIONAL</span><input id="footer-icon" type="url" placeholder="https://..."></label>
+        <label class="field-label">Imagem principal <span class="optional">OPCIONAL</span><input id="embed-image" type="url" placeholder="https://..."></label>
+        <label class="field-label">Miniatura <span class="optional">OPCIONAL</span><input id="embed-thumbnail" type="url" placeholder="https://..."></label>
+        <div class="fixed-button"><strong>Botão de ação incluído</strong><span>Sincronizar conta</span><small>Leva o membro para a página de vinculação do Discord.</small></div>
+        <button class="panel-button primary send-button" id="send-embed" type="submit">Enviar embed para o canal</button>
+      </form>
+    </article>
     <aside class="welcome panel-card preview-card">
-      <div class="panel-card-heading"><div><span class="panel-eyebrow">PRÉ-VISUALIZAÇÃO</span><h3>Como ficará no Discord</h3></div><span class="panel-icon">◉</span></div>
-      <div id="embed-preview" class="discord-embed">
-        <div class="discord-embed-content">
-          <h3 id="preview-title">Site Oficial</h3>
-          <p id="preview-description">Acesse o site oficial do Exército Brasileiro e sincronize sua conta Roblox com o Discord.</p>
-          <img id="preview-image" alt="Imagem do embed">
-          <img id="preview-thumbnail" alt="Miniatura do embed">
-          <div class="preview-action"><span>Sincronizar conta</span></div>
-          <small>Portal Oficial · Exército Brasileiro</small>
+      <div class="panel-card-heading"><div><span class="panel-eyebrow">03 · PRÉVIA</span><h3>Visualização da mensagem</h3></div><span class="panel-icon">◉</span></div>
+      <div class="discord-message">
+        <div class="discord-avatar"><img id="message-avatar" alt="Avatar do webhook"><span id="message-avatar-fallback">PO</span></div>
+        <div class="discord-message-body"><div class="discord-author"><strong id="message-name">Portal Oficial</strong><span>APP</span><small>agora</small></div>
+          <div class="discord-embed" id="embed-preview">
+            <img id="preview-thumbnail" class="preview-thumbnail" alt="Miniatura">
+            <div class="discord-embed-content"><h3 id="preview-title">Comunicado Oficial</h3><p id="preview-description"></p><div id="preview-author" class="preview-author"></div><img id="preview-image" class="preview-image" alt="Imagem do embed"><small id="preview-footer">Portal Oficial · Exército Brasileiro</small></div>
+          </div>
+          <div class="preview-action">Sincronizar conta</div>
         </div>
       </div>
-      <div class="destination-info"><span class="destination-dot"></span><div><strong>Canal de destino</strong><span>ID: 1579845705873236158</span></div></div>
-      <p class="security-note">O token do webhook permanece armazenado no servidor e nunca é exibido nesta página.</p>
+      <div class="destination-info"><span class="destination-dot"></span><div><strong>Canal selecionado</strong><span id="destination-id">Nenhum canal informado</span></div></div>
+      <p class="security-note">Os tokens dos webhooks ficam armazenados apenas no servidor. Esta página nunca exibe esses tokens.</p>
     </aside>
   </div>
 </section>
 <style>
-.webhook-panel{max-width:1120px;margin:0 auto}
-.panel-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 22px;padding:19px 21px;border:1px solid #42f59b35;border-radius:16px;background:linear-gradient(120deg,#1a2a20,#121915)}
-.panel-eyebrow{display:block;color:#58e99d;font-size:10px;font-weight:900;letter-spacing:2px}
-.panel-intro h2{margin:5px 0;font-size:21px}.panel-intro p{margin:0;color:#aab8af;font-size:13px}
-.panel-lock,.optional{padding:7px 10px;border:1px solid #42f59b44;border-radius:20px;color:#69eaa5;background:#42f59b0c;font-size:10px;font-weight:800;white-space:nowrap}
-.panel-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:20px;align-items:start}
-.panel-card{display:block;min-width:0;padding:22px;border-radius:17px}
-.panel-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px}
-.panel-card-heading h3{margin:5px 0 0;font-size:18px}
-.panel-icon{width:38px;height:38px;display:grid;place-items:center;border:1px solid #42f59b44;border-radius:12px;color:#57e99b;background:#42f59b10;font-size:19px}
-.webhook-status{margin:0 0 12px;padding:12px 13px;border:1px solid #ffffff20;border-radius:10px;color:#c5d1c9;background:#0d1510;font-size:12px;overflow-wrap:anywhere}
-.webhook-status[data-state="ok"]{border-color:#42f59b66;color:#65eaa2}.webhook-status[data-state="error"]{border-color:#ff777766;color:#ffaaa5}
-.panel-button{width:100%;min-height:45px;padding:11px 15px;border:1px solid transparent;border-radius:10px;font-weight:900;cursor:pointer;transition:filter .15s,transform .15s}
-.panel-button:hover{filter:brightness(1.08)}.panel-button:disabled{opacity:.6;cursor:wait}
-.panel-button.secondary{border-color:#42f59b66;color:#65eaa2;background:#42f59b0d}
-.panel-button.primary{color:#06140c;background:linear-gradient(120deg,#55f5a2,#18bd6b);box-shadow:0 8px 22px #18d87522}
-.webhook-form{display:grid;gap:14px;margin-top:19px}
-.webhook-form label{display:grid;gap:7px;color:#e7efe9;font-size:12px;font-weight:800}
-.webhook-form input:not([type="color"]),.webhook-form textarea{width:100%;min-height:43px;padding:11px 12px;border:1px solid #3a5142;border-radius:9px;outline:none;color:#f1f6f2;background:#0c120e;font:inherit;font-size:13px}
-.webhook-form textarea{min-height:120px;resize:vertical;line-height:1.5}
-.webhook-form input:focus,.webhook-form textarea:focus{border-color:#42f59b;box-shadow:0 0 0 3px #42f59b14}
-.webhook-form small{color:#84968a;font-size:10px;font-weight:400}
-.optional{justify-self:start;padding:3px 7px;font-size:9px}
-.color-control{display:flex;align-items:center;gap:12px;padding:7px 10px;border:1px solid #3a5142;border-radius:9px;background:#0c120e}
-.color-control input{width:42px;height:30px;padding:0;border:0;background:transparent;cursor:pointer}
-.color-control output{color:#b8c9bd;font-family:monospace;font-size:12px}
-.fixed-button{display:grid;gap:5px;padding:13px;border:1px solid #ffffff20;border-radius:10px;background:#0d1510}
-.fixed-button strong{font-size:12px}.fixed-button span{color:#69eaa5;font-size:13px;font-weight:800}.fixed-button small{overflow-wrap:anywhere}
-.panel-message{min-height:20px;margin:13px 0 0;color:#aebbb3;font-size:12px;overflow-wrap:anywhere}
-.panel-message[data-state="ok"]{color:#65eaa2}.panel-message[data-state="error"]{color:#ffaaa5}
-.preview-card{position:sticky;top:84px}
-.discord-embed{position:relative;min-height:220px;padding:15px 13px 15px 17px;border-left:4px solid #42f59b;border-radius:7px;background:#202329;color:#f2f3f5;box-shadow:0 12px 28px #0003;overflow:hidden}
-.discord-embed-content{min-width:0}.discord-embed h3{margin:0 0 10px;font-size:17px;overflow-wrap:anywhere}.discord-embed p{margin:0;color:#dbdee1;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
-#preview-image{display:none;width:100%;max-height:220px;margin-top:14px;border-radius:5px;object-fit:cover}
-#preview-thumbnail{display:none;float:right;width:78px;height:78px;margin:0 0 10px 12px;border-radius:6px;object-fit:cover}
-.preview-action{margin-top:17px}.preview-action span{display:inline-block;padding:8px 13px;border-radius:5px;color:white;background:#5865f2;font-size:12px;font-weight:800}
-.discord-embed small{display:block;margin-top:15px;color:#949ba4;font-size:10px}
-.destination-info{display:flex;align-items:center;gap:11px;margin-top:17px;padding:12px;border:1px solid #ffffff18;border-radius:11px;background:#0d1510}
-.destination-dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#55e99a;box-shadow:0 0 12px #55e99a88}
-.destination-info strong,.destination-info span{display:block}.destination-info strong{font-size:12px}.destination-info span{margin-top:3px;color:#9eafa4;font-size:11px}
-.security-note{margin:13px 2px 0;color:#89988e;font-size:11px;line-height:1.6}
-@media(max-width:760px){.panel-grid{grid-template-columns:minmax(0,1fr)}.preview-card{position:static}.panel-card{padding:17px}}
-@media(max-width:520px){.panel-intro{align-items:flex-start;flex-direction:column;padding:16px}.panel-intro h2{font-size:19px}.panel-card{padding:14px}.panel-card-heading h3{font-size:16px}}
+.webhook-panel{max-width:1180px;margin:0 auto}.panel-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 22px;padding:19px 21px;border:1px solid #42f59b35;border-radius:16px;background:linear-gradient(120deg,#1a2a20,#121915)}.panel-eyebrow{display:block;color:#58e99d;font-size:10px;font-weight:900;letter-spacing:2px}.panel-intro h2{margin:5px 0;font-size:21px}.panel-intro p{margin:0;color:#aab8af;font-size:13px}.panel-lock,.optional{padding:6px 9px;border:1px solid #42f59b44;border-radius:20px;color:#69eaa5;background:#42f59b0c;font-size:9px;font-weight:800;white-space:nowrap}.panel-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.panel-card{display:block;min-width:0;padding:20px;border-radius:17px}.panel-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px}.panel-card-heading h3{margin:5px 0 0;font-size:18px}.panel-icon{width:37px;height:37px;display:grid;place-items:center;border:1px solid #42f59b44;border-radius:12px;color:#57e99b;background:#42f59b10;font-size:18px}.field-label{display:grid;gap:7px;margin:0 0 13px;color:#e7efe9;font-size:12px;font-weight:800}.field-label input:not([type=color]),.field-label textarea{width:100%;min-width:0;min-height:42px;padding:11px 12px;border:1px solid #3a5142;border-radius:9px;outline:none;color:#f1f6f2;background:#0c120e;font:inherit;font-size:13px}.field-label textarea{min-height:116px;resize:vertical;line-height:1.5}.field-label input:focus,.field-label textarea:focus{border-color:#42f59b;box-shadow:0 0 0 3px #42f59b14}.field-label small,.field-help{color:#84968a;font-size:10px;font-weight:400;line-height:1.5}.field-help{margin:-5px 0 14px}.webhook-profile{display:flex;align-items:center;gap:11px;margin:3px 0 15px;padding:10px;border:1px solid #ffffff1b;border-radius:11px;background:#0d1510}.webhook-profile img,.webhook-profile>span{width:43px;height:43px;flex:0 0 43px;border-radius:50%;object-fit:cover}.webhook-profile>span{display:grid;place-items:center;color:#06140c;background:#55e99a;font-weight:900}.webhook-profile strong,.webhook-profile small{display:block}.webhook-profile strong{font-size:13px}.webhook-profile small{margin-top:4px;color:#89988e;font-size:10px}.webhook-status{margin:0 0 12px;padding:11px 12px;border:1px solid #ffffff20;border-radius:10px;color:#c5d1c9;background:#0d1510;font-size:12px;overflow-wrap:anywhere}.webhook-status[data-state=ok]{border-color:#42f59b66;color:#65eaa2}.webhook-status[data-state=error]{border-color:#ff777766;color:#ffaaa5}.action-row{display:grid;grid-template-columns:.8fr 1.2fr;gap:9px}.panel-button{width:100%;min-height:43px;padding:10px 13px;border:1px solid transparent;border-radius:10px;font-size:12px;font-weight:900;cursor:pointer;transition:filter .15s}.panel-button:hover{filter:brightness(1.08)}.panel-button:disabled{opacity:.6;cursor:wait}.panel-button.secondary{border-color:#42f59b66;color:#65eaa2;background:#42f59b0d}.panel-button.primary{color:#06140c;background:linear-gradient(120deg,#55f5a2,#18bd6b);box-shadow:0 8px 22px #18d87522}.webhook-form{display:grid;gap:0}.color-control{display:flex;align-items:center;gap:12px;padding:6px 10px;border:1px solid #3a5142;border-radius:9px;background:#0c120e}.color-control input{width:42px;height:30px;padding:0;border:0;background:transparent;cursor:pointer}.color-control output{color:#b8c9bd;font-family:monospace;font-size:12px}.two-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fixed-button{display:grid;gap:5px;margin:2px 0 14px;padding:12px;border:1px solid #ffffff20;border-radius:10px;background:#0d1510}.fixed-button strong{font-size:12px}.fixed-button span{color:#69eaa5;font-size:13px;font-weight:800}.fixed-button small{color:#89988e;font-size:10px}.panel-message{min-height:20px;margin:12px 0 0;color:#aebbb3;font-size:12px;overflow-wrap:anywhere}.panel-message[data-state=ok]{color:#65eaa2}.panel-message[data-state=error]{color:#ffaaa5}.preview-card{grid-column:1/-1}.discord-message{display:flex;gap:12px;padding:15px;border-radius:12px;background:#313338;color:#f2f3f5}.discord-avatar{width:40px;height:40px;flex:0 0 40px}.discord-avatar img,.discord-avatar span{width:40px;height:40px;border-radius:50%;object-fit:cover}.discord-avatar span{display:grid;place-items:center;color:#06140c;background:#55e99a;font-size:12px;font-weight:900}.discord-message-body{min-width:0;flex:1}.discord-author{display:flex;align-items:center;gap:7px;min-height:22px;flex-wrap:wrap}.discord-author strong{font-size:13px}.discord-author>span{padding:2px 4px;border-radius:3px;color:#fff;background:#5865f2;font-size:8px;font-weight:900}.discord-author small{color:#949ba4;font-size:10px}.discord-embed{position:relative;max-width:680px;min-height:115px;margin-top:7px;padding:13px 13px 12px 16px;border-left:4px solid #42f59b;border-radius:5px;background:#2b2d31;overflow:hidden}.discord-embed-content{min-width:0}.discord-embed h3{margin:0 0 8px;font-size:16px;overflow-wrap:anywhere}.discord-embed p{margin:0;color:#dbdee1;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.preview-author{margin:10px 0 0;color:#e5e7eb;font-size:11px;font-weight:800}.preview-image{display:none;width:100%;max-height:230px;margin-top:12px;border-radius:5px;object-fit:cover}.preview-thumbnail{display:none;float:right;width:78px;height:78px;margin:0 0 8px 12px;border-radius:5px;object-fit:cover}.discord-embed small{display:block;margin-top:13px;color:#949ba4;font-size:10px}.preview-action{display:inline-block;margin-top:10px;padding:7px 11px;border-radius:4px;color:white;background:#5865f2;font-size:11px;font-weight:800}.destination-info{display:flex;align-items:center;gap:11px;margin-top:15px;padding:12px;border:1px solid #ffffff18;border-radius:11px;background:#0d1510}.destination-dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#55e99a;box-shadow:0 0 12px #55e99a88}.destination-info strong,.destination-info span{display:block}.destination-info strong{font-size:12px}.destination-info span{margin-top:3px;color:#9eafa4;font-size:11px;overflow-wrap:anywhere}.security-note{margin:12px 2px 0;color:#89988e;font-size:11px;line-height:1.6}@media(max-width:850px){.panel-grid{grid-template-columns:minmax(0,1fr)}.preview-card{grid-column:auto}}@media(max-width:520px){.panel-intro{align-items:flex-start;flex-direction:column;padding:16px}.panel-intro h2{font-size:19px}.panel-card{padding:14px}.two-fields{grid-template-columns:1fr}.action-row{grid-template-columns:1fr}}
 </style>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const form=$("webhook-form"),status=$("webhook-status"),message=$("webhook-message");
-const title=$("embed-title"),description=$("embed-description"),color=$("embed-color"),image=$("embed-image"),thumb=$("embed-thumbnail");
-const createButton=$("create-webhook"),sendButton=$("send-embed");
-function setMessage(text,state){message.textContent=text;message.dataset.state=state||""}
-function validImage(value){if(!value)return "";try{const url=new URL(value);return url.protocol==="https:"?url.href:""}catch(_e){return ""}}
+const channel=$("channel-id"),name=$("webhook-name"),avatar=$("avatar-url"),status=$("webhook-status"),message=$("webhook-message");
+const title=$("embed-title"),description=$("embed-description"),color=$("embed-color"),image=$("embed-image"),thumb=$("embed-thumbnail"),author=$("embed-author"),footer=$("embed-footer");
+const createButton=$("create-webhook"),checkButton=$("check-webhook"),sendButton=$("send-embed"),form=$("webhook-form");
+function say(text,state){message.textContent=text;message.dataset.state=state||""}
+function imageUrl(value){if(!value.trim())return "";try{const u=new URL(value);return u.protocol==="https:"?u.href:""}catch(_e){return ""}}
+function validChannel(){const id=channel.value.trim();return /^\d{17,20}$/.test(id)?id:""}
+function setImage(img,placeholder,url){if(url){img.src=url;img.style.display="block";placeholder.style.display="none"}else{img.removeAttribute("src");img.style.display="none";placeholder.style.display="grid"}}
 function preview(){
-$("preview-title").textContent=title.value.trim()||"Sem título";
-$("preview-description").textContent=description.value;
-$("embed-preview").style.borderLeftColor=color.value;
-$("color-value").textContent=color.value.toUpperCase();
-const main=$("preview-image"),small=$("preview-thumbnail"),mainUrl=validImage(image.value),thumbUrl=validImage(thumb.value);
-if(mainUrl){main.src=mainUrl;main.style.display="block"}else{main.removeAttribute("src");main.style.display="none"}
-if(thumbUrl){small.src=thumbUrl;small.style.display="block"}else{small.removeAttribute("src");small.style.display="none"}
+const displayName=name.value.trim()||"Portal Oficial";$("name-preview").textContent=displayName;$("message-name").textContent=displayName;
+const avatarUrl=imageUrl(avatar.value);setImage($("avatar-preview"),$("avatar-fallback"),avatarUrl);setImage($("message-avatar"),$("message-avatar-fallback"),avatarUrl);
+$("preview-title").textContent=title.value.trim()||"Sem título";$("preview-description").textContent=description.value;$("embed-preview").style.borderLeftColor=color.value;$("color-value").textContent=color.value.toUpperCase();$("preview-footer").textContent=footer.value||"";
+$("preview-author").textContent=author.value.trim();
+const main=imageUrl(image.value),small=imageUrl(thumb.value);const mainImg=$("preview-image"),smallImg=$("preview-thumbnail");
+if(main){mainImg.src=main;mainImg.style.display="block"}else{mainImg.removeAttribute("src");mainImg.style.display="none"}
+if(small){smallImg.src=small;smallImg.style.display="block"}else{smallImg.removeAttribute("src");smallImg.style.display="none"}
+$("destination-id").textContent=validChannel()||"ID inválido ou não informado";
 }
 async function request(url,options){
 const response=await fetch(url,{...options,cache:"no-store",headers:{Accept:"application/json",...(options&&options.headers||{})}});
@@ -107,31 +82,28 @@ if(!response.ok)throw new Error(data.error||"Não foi possível concluir a solic
 return data;
 }
 async function loadStatus(){
-try{
-const data=await request("/api/webhooks/status");
-status.textContent=data.created?"Webhook criado e pronto para uso. ID: "+data.webhookId:"Webhook ainda não criado.";
-status.dataset.state=data.created?"ok":"";
-createButton.textContent=data.created?"Webhook já criado":"Criar webhook no canal";
-}catch(error){status.textContent=error.message;status.dataset.state="error"}
+const id=validChannel();if(!id){status.textContent="Informe um ID de canal válido (17 a 20 números).";status.dataset.state="error";return}
+status.textContent="Consultando canal...";status.dataset.state="";
+try{const data=await request("/api/webhooks/status?channelId="+encodeURIComponent(id));status.textContent=data.created?"Webhook encontrado neste canal. ID: "+data.webhookId:"Nenhum webhook cadastrado para este canal.";status.dataset.state=data.created?"ok":""}
+catch(error){status.textContent=error.message;status.dataset.state="error"}
 }
-[title,description,color,image,thumb].forEach(element=>element.addEventListener("input",preview));
+[channel,name,avatar,title,description,color,image,thumb,author,footer].forEach(el=>el.addEventListener("input",preview));
+checkButton.addEventListener("click",loadStatus);
+channel.addEventListener("change",loadStatus);
 createButton.addEventListener("click",async()=>{
-createButton.disabled=true;createButton.textContent="Criando webhook...";setMessage("");
-try{
-const data=await request("/api/webhooks/criar",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-status.textContent=data.alreadyCreated?"O webhook já estava criado.":"Webhook criado com sucesso!";
-status.dataset.state="ok";createButton.textContent="Webhook pronto";setMessage("O webhook está pronto para enviar embeds.","ok");
-}catch(error){setMessage(error.message,"error");createButton.textContent="Tentar criar novamente"}
-finally{createButton.disabled=false}
+const id=validChannel();if(!id){say("Informe um ID de canal válido antes de criar o webhook.","error");return}
+createButton.disabled=true;createButton.textContent="Processando...";say("");
+try{const data=await request("/api/webhooks/criar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channelId:id,webhookName:name.value})});status.textContent=data.alreadyCreated?"Webhook existente atualizado.":"Webhook criado com sucesso!";status.dataset.state="ok";say(data.alreadyCreated?"Webhook atualizado para este canal.":"Webhook criado e vinculado ao canal informado.","ok")}
+catch(error){say(error.message,"error");status.textContent=error.message;status.dataset.state="error"}
+finally{createButton.disabled=false;createButton.textContent="Criar / atualizar webhook"}
 });
 form.addEventListener("submit",async event=>{
-event.preventDefault();sendButton.disabled=true;sendButton.textContent="Enviando...";setMessage("");
-try{
-const data=await request("/api/webhooks/enviar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title.value,description:description.value,color:color.value,imageUrl:image.value,thumbnailUrl:thumb.value})});
-setMessage(data.message||"Embed enviado com sucesso!","ok");
-}catch(error){setMessage(error.message,"error")}
-finally{sendButton.disabled=false;sendButton.textContent="Enviar embed para o Discord"}
+event.preventDefault();const id=validChannel();if(!id){say("Informe um ID de canal válido.","error");return}
+sendButton.disabled=true;sendButton.textContent="Enviando...";say("");
+try{const data=await request("/api/webhooks/enviar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channelId:id,webhookName:name.value,avatarUrl:avatar.value,title:title.value,description:description.value,color:color.value,imageUrl:image.value,thumbnailUrl:thumb.value,author:author.value,footer:footer.value})});say(data.message||"Embed enviado com sucesso!","ok")}
+catch(error){say(error.message,"error")}
+finally{sendButton.disabled=false;sendButton.textContent="Enviar embed para o canal"}
 });
-preview();loadStatus();
+preview();
 })();
 </script>
