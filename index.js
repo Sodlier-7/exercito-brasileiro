@@ -360,10 +360,58 @@ async function getGroupMembership(userId, username) {
   }
 }
 
+const DISCORD_RANK_ROLE_NAMES = [
+  "[Rec] Recruta", "[Sld] Soldado", "[Cb] Cabo",
+  "[3° Sgt] Terceiro Sargento", "[2° Sgt] Segundo Sargento", "[1° Sgt] Primeiro Sargento", "[ST] Subtenente",
+  "[Cdt] Cadete", "[Asp] Aspirante a Oficial", "[2° Ten] Segundo Tenente", "[1° Ten] Primeiro Tenente",
+  "[Cap] Capitão", "[Maj] Major", "[Ten-Cel] Tenente Coronel", "[Cel] Coronel",
+  "[Gen-Bda] General de Brigada", "[Gen-Div] General De Divisão", "[Gen-Ex] General Do Exército",
+  "[SCmdt] Subcomandante - ExBr", "[Cmdt] Comandante - ExBr"
+];
+const DISCORD_MANAGED_ROLE_NAMES = [
+  ...DISCORD_RANK_ROLE_NAMES,
+  "Praças Do Exército - ExBr", "Graduados - ExBr", "Praças - Especiais",
+  "Oficiais Subalternos - ExBr", "Oficiais Intermediário", "Oficiais Superiores - ExBr",
+  "Oficiais Generais - ExBr", "Alto Escalão - ExBr", "Militares - ExBr 🪖",
+  "Oficiais - ExBr🎖️", "Perm - Admin - Alto Comando"
+];
+function getDiscordRolesForRobloxMembership(membership) {
+  if (!membership.isGroupMember) return [];
+  const rank = Number(membership.roleRank);
+  const currentRoleName = String(membership.roleName || "").trim();
+  const desired = ["Militares - ExBr 🪖"];
+  const normalizedRole = value => String(value || "").trim().toLocaleLowerCase("pt-BR");
+  const rankRole = DISCORD_RANK_ROLE_NAMES.find(name => normalizedRole(name) === normalizedRole(currentRoleName));
+  if (rankRole) desired.push(rankRole);
+  if ([1, 2, 3].includes(rank)) desired.push("Praças Do Exército - ExBr");
+  else if ([4, 5, 6, 7].includes(rank)) desired.push("Graduados - ExBr");
+  else if (rank === 8) desired.push("Praças - Especiais");
+  else if ([9, 10, 11].includes(rank)) desired.push("Oficiais Subalternos - ExBr", "Oficiais - ExBr🎖️");
+  else if (rank === 12) desired.push("Oficiais Intermediário", "Oficiais - ExBr🎖️");
+  else if ([13, 14, 15].includes(rank)) desired.push("Oficiais Superiores - ExBr", "Oficiais - ExBr🎖️");
+  else if ([21, 22, 23, 24].includes(rank)) desired.push("Oficiais Generais - ExBr", "Oficiais - ExBr🎖️");
+  else if ([150, 200].includes(rank)) desired.push("Alto Escalão - ExBr", "Oficiais - ExBr🎖️", "Perm - Admin - Alto Comando");
+  return [...new Set(desired)];
+}
+async function syncDiscordRolesForMember(guild, discordUserId, membership) {
+  const member = await guild.members.fetch(String(discordUserId));
+  await guild.roles.fetch();
+  const normalize = value => String(value || "").trim().toLocaleLowerCase("pt-BR");
+  const managedNames = new Set(DISCORD_MANAGED_ROLE_NAMES.map(normalize));
+  const managedRoles = guild.roles.cache.filter(role => managedNames.has(normalize(role.name)));
+  const desiredNames = new Set(getDiscordRolesForRobloxMembership(membership).map(normalize));
+  const addRoles = managedRoles.filter(role => desiredNames.has(normalize(role.name)) && !member.roles.cache.has(role.id));
+  const removeRoles = managedRoles.filter(role => !desiredNames.has(normalize(role.name)) && member.roles.cache.has(role.id));
+  if (removeRoles.size) await member.roles.remove(removeRoles, "Sincronização automática da patente Roblox");
+  if (addRoles.size) await member.roles.add(addRoles, "Sincronização automática da patente Roblox");
+  const missing = getDiscordRolesForRobloxMembership(membership).filter(name => !guild.roles.cache.some(role => normalize(role.name) === normalize(name)));
+  if (missing.length) console.warn("Cargos ausentes no servidor " + guild.id + ": " + missing.join(", "));
+  return { added: addRoles.size, removed: removeRoles.size };
+}
 async function syncDiscordNicknameForLink(robloxUserId, discordUserId) {
   if (!discordBot || !discordBot.isReady()) return { updated: 0, skipped: true };
-  const profileResponse = await fetch(`https://users.roblox.com/v1/users/${encodeURIComponent(robloxUserId)}`, { signal: AbortSignal.timeout(10000) });
-  if (!profileResponse.ok) throw new Error("Não foi possível consultar o perfil Roblox para sincronizar o apelido.");
+  const profileResponse = await fetch("https://users.roblox.com/v1/users/" + encodeURIComponent(robloxUserId), { signal: AbortSignal.timeout(10000) });
+  if (!profileResponse.ok) throw new Error("Não foi possível consultar o perfil Roblox para sincronizar a conta.");
   const profile = await profileResponse.json();
   const username = String(profile.name || "").trim();
   if (!username) throw new Error("O nome de usuário Roblox não foi encontrado.");
@@ -373,23 +421,37 @@ async function syncDiscordNicknameForLink(robloxUserId, discordUserId) {
   const bracketStart = roleName.indexOf("[");
   const bracketEnd = roleName.indexOf("]", bracketStart + 1);
   const rankLabel = membership.isGroupMember
-    ? (bracketStart >= 0 && bracketEnd > bracketStart ? roleName.slice(bracketStart, bracketEnd + 1) : `[${roleName || "Membro"}]`)
+    ? (bracketStart >= 0 && bracketEnd > bracketStart ? roleName.slice(0, bracketEnd + 1) : "[" + (roleName || "Membro") + "]")
     : "Civil";
-  const nickname = `${rankLabel} ${username}`.slice(0, 32);
+  const nickname = (rankLabel + " " + username).slice(0, 32);
   let updated = 0;
+  let rolesAdded = 0;
+  let rolesRemoved = 0;
   for (const guild of discordBot.guilds.cache.values()) {
+    let member;
     try {
-      const member = await guild.members.fetch(String(discordUserId));
-      if (member.nickname === nickname || member.displayName === nickname) continue;
-      await member.setNickname(nickname, "Sincronização automática da patente Roblox");
-      updated++;
+      member = await guild.members.fetch(String(discordUserId));
     } catch (error) {
-      if (error.code !== 10007 && error.code !== 50013 && error.code !== 50001) {
-        console.warn(`Não foi possível sincronizar apelido no servidor ${guild.id}:`, error.message);
+      if (error.code !== 10007 && error.code !== 50013 && error.code !== 50001) console.warn("Não foi possível localizar o membro no servidor " + guild.id + ": " + error.message);
+      continue;
+    }
+    try {
+      if (member.nickname !== nickname && member.displayName !== nickname) {
+        await member.setNickname(nickname, "Sincronização automática da patente Roblox");
+        updated++;
       }
+    } catch (error) {
+      if (error.code !== 50013 && error.code !== 50001) console.warn("Não foi possível atualizar apelido no servidor " + guild.id + ": " + error.message);
+    }
+    try {
+      const result = await syncDiscordRolesForMember(guild, discordUserId, membership);
+      rolesAdded += result.added;
+      rolesRemoved += result.removed;
+    } catch (error) {
+      console.warn("Não foi possível sincronizar cargos no servidor " + guild.id + ": " + error.message);
     }
   }
-  return { updated, nickname };
+  return { updated, nickname, rolesAdded, rolesRemoved, roleRank: membership.roleRank, isGroupMember: membership.isGroupMember };
 }
 
 let nicknameSyncRunning = false;
