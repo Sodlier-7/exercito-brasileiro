@@ -3276,7 +3276,7 @@ async function handleTicketInteraction(i) {
     const q=await databasePool.query("SELECT * FROM discord_tickets WHERE channel_id=$1 AND guild_id=$2 LIMIT 1",[i.channelId,i.guildId]);
     const t=q.rows[0];if(!t)return i.reply({content:"Canal não registrado como ticket.",ephemeral:true});
     const cfg=await getTicketConfig(i.guildId),opener=t.opener_id===i.user.id;
-    const staff=Boolean((cfg&&cfg.support_role_id&&i.member.roles?.cache?.has(cfg.support_role_id))||i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels));
+    const staff=Boolean((cfg&&cfg.support_role_id&&(Array.isArray(i.member.roles)?i.member.roles.includes(cfg.support_role_id):i.member.roles?.cache?.has(cfg.support_role_id)))||i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels));
     if(i.customId==="eb_ticket_claim"){
       if(!staff)return i.reply({content:"Somente a equipe pode assumir tickets.",ephemeral:true});
       if(t.status!=="open")return i.reply({content:"Ticket fechado.",ephemeral:true});
@@ -3312,7 +3312,7 @@ async function handleTicketInteraction(i) {
   if(i.isModalSubmit()&&i.customId.startsWith("eb_ticket_edit:")){
     const channelId=i.customId.split(":")[1],q=await databasePool.query("SELECT * FROM discord_tickets WHERE channel_id=$1 AND guild_id=$2 LIMIT 1",[channelId,i.guildId]),t=q.rows[0];
     if(!t||t.status!=="open")return i.reply({content:"Ticket não encontrado ou fechado.",ephemeral:true});
-    const cfg=await getTicketConfig(i.guildId),staff=Boolean((cfg&&cfg.support_role_id&&i.member.roles?.cache?.has(cfg.support_role_id))||i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels));
+    const cfg=await getTicketConfig(i.guildId),staff=Boolean((cfg&&cfg.support_role_id&&(Array.isArray(i.member.roles)?i.member.roles.includes(cfg.support_role_id):i.member.roles?.cache?.has(cfg.support_role_id)))||i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels));
     if(t.opener_id!==i.user.id&&!staff)return i.reply({content:"Você não pode editar este ticket.",ephemeral:true});
     const title=i.fields.getTextInputValue("title").trim(),details=i.fields.getTextInputValue("details").trim();if(!title||!details)return i.reply({content:"Preencha todos os campos.",ephemeral:true});
     await databasePool.query("UPDATE discord_tickets SET ticket_title=$1,ticket_details=$2 WHERE channel_id=$3",[title,details,channelId]);
