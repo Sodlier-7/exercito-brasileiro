@@ -10,12 +10,15 @@ const ROBLOX_GROUP_ID = 149780285;
 const ROBLOX_GROUP_URL = "https://www.roblox.com/pt/communities/149780285/EB-Ex-rcito-Brasileiro-do-soldado";
 
 const AUTH_COOKIE = "eb_roblox_oauth_state";
+const SESSION_COOKIE = "eb_roblox_session";
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const AUTHORIZE_ENDPOINT = "https://apis.roblox.com/oauth/v1/authorize";
 const TOKEN_ENDPOINT = "https://apis.roblox.com/oauth/v1/token";
 const USERINFO_ENDPOINT = "https://apis.roblox.com/oauth/v1/userinfo";
 const LOGIN_PATH = "/inicio";
 
 const pendingBioCodes = new Map();
+const rateLimitBuckets = new Map();
 const pendingAuthorizations = new Map();
 let cachedRoles = null;
 let rolesCacheExpiresAt = 0;
@@ -62,6 +65,86 @@ function clearStateCookie(res, secure) {
   res.cookie(AUTH_COOKIE, "", { httpOnly: true, secure, sameSite: "lax", path: "/auth/roblox", maxAge: 0 });
 }
 
+function getSessionSecret() {
+  const secret = process.env.SESSION_SECRET;
+  return typeof secret === "string" && secret.length >= 32 ? secret : null;
+}
+
+function createSessionToken(account) {
+  const secret = getSessionSecret();
+  if (!secret) throw new Error("SESSION_SECRET precisa estar configurado com pelo menos 32 caracteres.");
+  const payload = base64Url(Buffer.from(JSON.stringify({
+    userId: String(account.userId),
+    username: String(account.username || ""),
+    displayName: String(account.displayName || account.username || ""),
+    avatarUrl: String(account.avatarUrl || ""),
+    verifiedWith: String(account.verifiedWith || "roblox"),
+    expiresAt: Date.now() + SESSION_TTL_MS,
+  })));
+  const signature = base64Url(crypto.createHmac("sha256", secret).update(payload).digest());
+  return payload + "." + signature;
+}
+
+function readSession(req) {
+  const secret = getSessionSecret();
+  if (!secret) return null;
+  const parts = getCookie(req, SESSION_COOKIE).split(".");
+  if (parts.length !== 2) return null;
+  const expected = crypto.createHmac("sha256", secret).update(parts[0]).digest();
+  let received;
+  try {
+    received = Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  } catch (_error) {
+    return null;
+  }
+  if (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[0].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+    if (!/^\d+$/.test(String(payload.userId || "")) || !payload.username || Number(payload.expiresAt) <= Date.now()) return null;
+    return payload;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function setSessionCookie(req, res, account) {
+  const token = createSessionToken(account);
+  const secure = req.secure || req.get("x-forwarded-proto") === "https";
+  res.cookie(SESSION_COOKIE, token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: SESSION_TTL_MS });
+}
+
+function requireAuth(req, res, next) {
+  const session = readSession(req);
+  if (!session) return res.status(401).json({ error: "Sua sessão expirou. Entre novamente com a Roblox." });
+  req.robloxSession = session;
+  next();
+}
+
+function requirePatentePermission(req, res, next) {
+  const allowedIds = String(process.env.ROBLOX_PATENTE_ALLOWED_USER_IDS || "")
+    .split(",").map((id) => id.trim()).filter((id) => /^\d+$/.test(id));
+  if (allowedIds.length === 0) return res.status(503).json({ error: "A entrega de patentes está bloqueada: configure ROBLOX_PATENTE_ALLOWED_USER_IDS no servidor." });
+  if (!allowedIds.includes(String(req.robloxSession.userId))) {
+    return res.status(403).json({ error: "Sua conta Roblox não tem permissão para entregar patentes." });
+  }
+  next();
+}
+
+function rateLimit(key, limit, windowMs) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const bucketKey = key + ":" + String(req.ip || req.socket.remoteAddress || "unknown");
+    const current = rateLimitBuckets.get(bucketKey);
+    if (!current || current.expiresAt <= now) {
+      rateLimitBuckets.set(bucketKey, { count: 1, expiresAt: now + windowMs });
+      return next();
+    }
+    current.count += 1;
+    if (current.count > limit) return res.status(429).json({ error: "Muitas tentativas. Aguarde um pouco e tente novamente." });
+    next();
+  };
+}
+
 function getOAuthConfig() {
   const clientId = process.env.ROBLOX_CLIENT_ID;
   const clientSecret = process.env.ROBLOX_CLIENT_SECRET;
@@ -72,7 +155,7 @@ function getOAuthConfig() {
 
 function createBioCode() {
   const words = ["lobo", "tigre", "falcao", "soldado", "escudo", "quartel", "patria", "capitao", "fortaleza", "comando", "missao", "bravo", "vitoria", "sentinela", "batalhao", "exercito", "altiva"];
-  return `eb-do-biel-${words[crypto.randomInt(words.length)]}`;
+  return `eb-do-biel-${crypto.randomBytes(16).toString("hex")}`;
 }
 
 
@@ -434,9 +517,9 @@ app.get("/api/roblox/hierarquia", async (_req, res) => {
   }
 });
 
-app.post("/api/roblox/patentes/entregar", async (req, res) => {
+app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission, async (req, res) => {
   const items = Array.isArray(req.body.items) ? req.body.items : [];
-  const executor = typeof req.body.executor === "string" ? req.body.executor.trim() : "Desconhecido";
+  const executor = req.robloxSession.username;
   const reason = typeof req.body.reason === "string" ? req.body.reason.trim() : "Não informado";
 
   if (items.length === 0 || items.length > 25) {
@@ -518,7 +601,7 @@ app.post("/api/roblox/patentes/entregar", async (req, res) => {
   res.json({ results });
 });
 
-app.post("/api/roblox/bio/iniciar", async (req, res) => {
+app.post("/api/roblox/bio/iniciar", rateLimit("bio-iniciar", 8, 10 * 60 * 1000), async (req, res) => {
   const rawUsername = typeof req.body.username === "string" ? req.body.username.trim() : "";
   const username = rawUsername.startsWith("@") ? rawUsername.slice(1) : rawUsername;
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Informe um nome de usuário Roblox válido (3 a 20 caracteres)." });
@@ -533,11 +616,11 @@ app.post("/api/roblox/bio/iniciar", async (req, res) => {
   }
 });
 
-app.post("/api/roblox/bio/verificar", async (req, res) => {
+app.post("/api/roblox/bio/verificar", rateLimit("bio-verificar", 12, 10 * 60 * 1000), async (req, res) => {
   const userId = String(req.body.userId || "");
   const code = typeof req.body.code === "string" ? req.body.code.trim().toLowerCase() : "";
   const pending = pendingBioCodes.get(userId);
-  if (!/^\d+$/.test(userId) || !/^eb-do-biel-[a-z]+$/.test(code) || !pending) return res.status(400).json({ error: "Inicie a verificação informando seu usuário Roblox primeiro." });
+  if (!/^\d+$/.test(userId) || !/^eb-do-biel-[a-f0-9]{32}$/.test(code) || !pending) return res.status(400).json({ error: "Inicie a verificação informando seu usuário Roblox primeiro." });
   if (pending.expiresAt < Date.now()) {
     pendingBioCodes.delete(userId);
     return res.status(410).json({ error: "O código expirou. Gere um novo código." });
@@ -550,6 +633,8 @@ app.post("/api/roblox/bio/verificar", async (req, res) => {
     if (typeof profile.description !== "string" || !profile.description.toLowerCase().includes(code)) return res.status(400).json({ error: "Não encontramos o código na bio pública. Confira e tente novamente." });
     const group = await getGroupMembership(userId, profile.name);
     pendingBioCodes.delete(userId);
+    const account = { userId, username: profile.name, avatarUrl: pending.avatarUrl, ...group, verifiedWith: "bio" };
+    setSessionCookie(req, res, account);
     res.json({ success: true, userId, username: profile.name, avatarUrl: pending.avatarUrl, ...group, message: "Bio verificada com sucesso!" });
   } catch (error) {
     res.status(502).json({ error: error.message || "Não foi possível verificar a bio." });
@@ -623,6 +708,7 @@ app.get("/auth/roblox/callback", async (req, res) => {
     } catch (_profileError) {}
     const membership = await getGroupMembership(userId, username);
     const account = { userId, username, displayName, avatarUrl, ...membership, verifiedWith: "roblox-oauth" };
+    setSessionCookie(req, res, account);
     res.set("Cache-Control", "no-store");
     return res.status(200).send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login confirmado</title></head><body><p>Login confirmado. Redirecionando…</p><script>try{sessionStorage.setItem("ebVerifiedRoblox",${safeJson(JSON.stringify(account))});location.replace(${safeJson(LOGIN_PATH)})}catch(e){location.replace("/entrar-roblox")}</script></body></html>`);
   } catch (error) {
@@ -639,15 +725,15 @@ app.get("/", (_req, res) => {
 const dashboardCss = `*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#edf5f0;background:#111412;font-family:Arial,Helvetica,sans-serif}.sidebar{position:fixed;inset:0 auto 0 0;width:276px;padding:20px 14px;background:linear-gradient(180deg,#252b29,#151b18);border-right:1px solid #ffffff14}.side-header{display:flex;align-items:center;min-height:48px;padding:2px 3px 17px;border-bottom:1px dashed #23c87588}.side-title{font-size:18px;font-weight:900;letter-spacing:.3px}.account-card{margin-top:20px;padding:11px;border:1px solid #28cf7a8a;border-radius:18px;background:#121916}.account-row{display:flex;align-items:center;gap:10px}.account-avatar,.welcome-avatar{overflow:hidden;display:grid;place-items:center;border:2px solid #22d77a;background:#25302a;color:#43ee91;font-weight:900}.account-avatar{width:43px;height:43px;flex:0 0 43px;border-radius:12px}.account-avatar img,.welcome-avatar img{width:100%;height:100%;object-fit:cover;display:none}.account-name{margin:0 0 3px;font-size:14px;font-weight:800}.account-rank{margin:0;color:#aebbb2;font-size:12px}.side-nav{display:grid;gap:7px;margin-top:22px}.side-nav a{padding:11px 12px;border-radius:10px;color:#bdc9c1;font-size:14px;font-weight:700;text-decoration:none}.side-nav a.active,.side-nav a:hover{color:#45ee98;background:#ffffff0c}.main-area{min-height:100vh;margin-left:276px}.topbar{height:68px;display:flex;align-items:center;justify-content:flex-end;padding:0 34px;border-bottom:1px solid #ffffff12}.topbar a{color:#c5d0c9;font-size:12px;font-weight:800;text-decoration:none}.dashboard{width:min(100%,1120px);margin:auto;padding:30px 34px 60px}.page-title{display:flex;align-items:center;gap:14px;margin:0 0 28px;font-size:34px}.home-icon{width:52px;height:52px;display:grid;place-items:center;border:1px solid #75ffc0;border-radius:50%;color:#062214;background:linear-gradient(145deg,#55ffad,#0dc66b)}.underline{width:56px;height:4px;margin-top:-20px;margin-bottom:28px;background:#19e77b}.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:22px}.welcome,.hierarchy-card{padding:18px;border:1px solid #16864c88;border-radius:19px;background:#121916}.welcome{display:flex;align-items:center;gap:14px;min-height:145px}.welcome-avatar{width:56px;height:56px;flex:0 0 56px;border-radius:15px}.welcome h2{margin:0 0 8px;font-size:21px}.welcome p{margin:0;color:#98d9b5;font-weight:700}.hierarchy-card{display:flex;flex-direction:column;justify-content:center;color:inherit;text-decoration:none;border-color:#ffffff20}.hierarchy-card:hover{border-color:#24d77c}.hierarchy-card strong{margin:10px 0 6px}.hierarchy-card span{color:#a1ada5;font-size:13px}.hierarchy-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:24px;padding:21px;border:1px solid #42f59b70;border-radius:18px;background:linear-gradient(130deg,#1d2c23,#151b18)}.hierarchy-hero h2{margin:0 0 6px;font-size:24px}.hierarchy-hero p{margin:0;color:#aebbb3;font-size:13px}.your-rank{padding:10px 14px;border:1px solid #42f59b70;border-radius:12px;color:#42f59b;font-size:13px;font-weight:800}.hierarchy-sections{display:grid;gap:20px}.hierarchy-section{position:relative;padding-left:17px}.hierarchy-section::before{position:absolute;inset:1px auto 1px 0;width:4px;border-radius:8px;background:var(--section-color,#42d66b);content:""}.section-title{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:15px;font-weight:900}.section-dot{width:10px;height:10px;border-radius:50%;background:var(--section-color,#42d66b);box-shadow:0 0 12px color-mix(in srgb,var(--section-color,#42d66b),transparent 40%)}.rank-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr));gap:9px}.rank-card{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 10px;border:1px solid #ffffff18;border-radius:12px;background:linear-gradient(110deg,color-mix(in srgb,var(--section-color,#42d66b),transparent 89%),#1a1e1c 55%)}.rank-number{width:28px;height:28px;display:grid;place-items:center;flex:0 0 28px;border:1px solid var(--section-color,#42d66b);border-radius:8px;color:#f1f5f2;background:#111613;font-size:12px;font-weight:900}.rank-meta{min-width:0}.rank-name{overflow-wrap:anywhere;color:#f1f5f2;font-size:12px;font-weight:800;line-height:1.35}.rank-count{margin-top:3px;color:#9eaaa2;font-size:11px}.hierarchy-loading{padding:20px;color:#aebbb3}.hierarchy-error{color:#ffaaa5}.group-link{display:inline-block;margin-top:24px;color:#55efa0;font-size:13px;font-weight:700;text-decoration:none}.group-link:hover{text-decoration:underline}@media(max-width:760px){.sidebar{position:relative;width:100%;padding:12px 14px}.main-area{margin-left:0}.side-nav{display:flex;margin-top:10px}.topbar{height:48px}.dashboard{padding:22px 16px}.rank-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))}}@media(max-width:520px){.grid{grid-template-columns:1fr}.page-title{font-size:29px}.hierarchy-hero{align-items:flex-start;flex-direction:column}.rank-grid{grid-template-columns:1fr 1fr}.rank-card{padding:7px}.rank-name{font-size:11px}}`;
 
 function renderDashboard(res, content, title) {
-  res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} | Quartel Geral</title><style>${dashboardCss}</style>${channelNavigationStyles}</head><body><aside class="sidebar"><div class="side-header"><div class="side-title">Quartel Geral</div></div><section class="account-card"><div class="account-row"><div class="account-avatar"><span id="fallback">?</span><img id="sidebar-avatar" alt="Avatar Roblox"></div><div><p id="sidebar-name" class="account-name">Verificando...</p><p id="sidebar-rank" class="account-rank">Carregando cargo</p></div></div></section><nav class="side-nav"><a href="/inicio" class="${title === "Início" ? "active" : ""}">⌂ &nbsp; Início</a><a href="/hierarquia" class="${title === "Hierarquia" ? "active" : ""}">♧ &nbsp; Hierarquia</a></nav></aside><div class="main-area"><header class="topbar"><a href="/">SAIR PARA O PORTAL</a></header><main class="dashboard">${content}</main></div><script>
+  res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} | Quartel Geral</title><style>${dashboardCss}</style>${channelNavigationStyles}</head><body><aside class="sidebar"><div class="side-header"><div class="side-title">Quartel Geral</div></div><section class="account-card"><div class="account-row"><div class="account-avatar"><span id="fallback">?</span><img id="sidebar-avatar" alt="Avatar Roblox"></div><div><p id="sidebar-name" class="account-name">Verificando...</p><p id="sidebar-rank" class="account-rank">Carregando cargo</p></div></div></section><nav class="side-nav"><a href="/inicio" class="${title === "Início" ? "active" : ""}">⌂ &nbsp; Início</a><a href="/hierarquia" class="${title === "Hierarquia" ? "active" : ""}">♧ &nbsp; Hierarquia</a></nav></aside><div class="main-area"><header class="topbar"><a href="/sair">SAIR PARA O PORTAL</a></header><main class="dashboard">${content}</main></div><script>
 (()=>{let account;try{account=JSON.parse(sessionStorage.getItem("ebVerifiedRoblox")||"null")}catch(_e){}if(!account||typeof account.username!=="string")return location.replace("/entrar-roblox?retorno="+encodeURIComponent(location.pathname));const rank=account.roleName||account.rank||"Cargo indisponível";document.getElementById("sidebar-name").textContent=account.username;document.getElementById("sidebar-rank").textContent=rank;const img=document.getElementById("sidebar-avatar");if(account.avatarUrl&&account.avatarUrl.startsWith("https://")){img.onload=()=>{img.style.display="block";document.getElementById("fallback").style.display="none"};img.src=account.avatarUrl}const welcome=document.getElementById("welcome-name"),welcomeRank=document.getElementById("welcome-rank"),welcomeAvatar=document.getElementById("welcome-avatar");if(welcome)welcome.textContent="Olá, "+account.username;if(welcomeRank)welcomeRank.textContent=rank;if(welcomeAvatar&&account.avatarUrl){welcomeAvatar.onload=()=>{welcomeAvatar.style.display="block";document.getElementById("welcome-fallback").style.display="none"};welcomeAvatar.src=account.avatarUrl}const yourRank=document.getElementById("your-rank");if(yourRank)yourRank.textContent="Sua patente: "+rank;if(document.getElementById("hierarchy-sections"))loadHierarchy(account)})();
 async function loadHierarchy(account){const root=document.getElementById("hierarchy-sections");try{const response=await fetch("/api/roblox/hierarquia");const data=await response.json();if(!response.ok)throw Error(data.error||"Não foi possível carregar os cargos.");root.replaceChildren();for(const section of data.sections){const sectionEl=document.createElement("section");sectionEl.className="hierarchy-section";sectionEl.style.setProperty("--section-color",section.color);const heading=document.createElement("h3");heading.className="section-title";const dot=document.createElement("span");dot.className="section-dot";const text=document.createElement("span");text.textContent=section.title;heading.append(dot,text);sectionEl.append(heading);const grid=document.createElement("div");grid.className="rank-grid";for(const role of section.roles){const card=document.createElement("article");card.className="rank-card";const number=document.createElement("span");number.className="rank-number";number.textContent=role.rank;const meta=document.createElement("div");meta.className="rank-meta";const name=document.createElement("div");name.className="rank-name";name.textContent=role.name;const count=document.createElement("div");count.className="rank-count";count.textContent=Number(role.memberCount).toLocaleString("pt-BR")+(Number(role.memberCount)===1?" membro":" membros");meta.append(name,count);card.append(number,meta);grid.append(card)}sectionEl.append(grid);root.append(sectionEl)}}catch(error){root.textContent=error.message;root.classList.add("hierarchy-error")}}
 </script>${channelNavigationScript}</body></html>`);
 }
 
-app.get("/inicio", (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="grid"><article class="welcome"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt=""></div><div><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><a class="hierarchy-card" href="/hierarquia"><strong>Hierarquia</strong><span>Ver patentes e divisões do grupo</span></a></section>`, "Início"));
+app.get("/inicio", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">⌂</span>Início</h1><div class="underline"></div><section class="grid"><article class="welcome"><div class="welcome-avatar"><span id="welcome-fallback">?</span><img id="welcome-avatar" alt=""></div><div><h2 id="welcome-name">Carregando...</h2><p id="welcome-rank">Consultando grupo...</p></div></article><a class="hierarchy-card" href="/hierarquia"><strong>Hierarquia</strong><span>Ver patentes e divisões do grupo</span></a></section>`, "Início"));
 
-app.get("/hierarquia", (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">♧</span>Hierarquia</h1><div class="underline"></div><section class="hierarchy-hero"><div><h2>Exército Brasileiro</h2><p>Hierarquia militar(Não inclui juridicos).</p></div><div class="your-rank" id="your-rank">Sua patente: carregando...</div></section><div id="hierarchy-sections" class="hierarchy-sections"><p class="hierarchy-loading">Carregando hierarquia pública do grupo...</p></div><a class="group-link" href="${ROBLOX_GROUP_URL}" target="_blank" rel="noopener noreferrer">Abrir grupo oficial da Roblox ↗</a>`, "Hierarquia"));
+app.get("/hierarquia", requireAuth, (_req, res) => renderDashboard(res, `<h1 class="page-title"><span class="home-icon">♧</span>Hierarquia</h1><div class="underline"></div><section class="hierarchy-hero"><div><h2>Exército Brasileiro</h2><p>Hierarquia militar(Não inclui juridicos).</p></div><div class="your-rank" id="your-rank">Sua patente: carregando...</div></section><div id="hierarchy-sections" class="hierarchy-sections"><p class="hierarchy-loading">Carregando hierarquia pública do grupo...</p></div><a class="group-link" href="${ROBLOX_GROUP_URL}" target="_blank" rel="noopener noreferrer">Abrir grupo oficial da Roblox ↗</a>`, "Hierarquia"));
 
 app.get("/entrar-roblox", (_req, res) => {
   res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b100e"><title>Entrar com Roblox | Quartel Geral</title>${publicNavigationStyles}<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;color:#eef5f0;background:radial-gradient(ellipse at 50% 35%,#183328 0%,#101a16 48%,#0b100e 100%);font-family:Arial,Helvetica,sans-serif}.page-center{flex:1;padding:28px;display:grid;place-items:center}.auth-card{width:min(100%,560px);padding:clamp(26px,6vw,48px);border:1px solid #ffffff1b;border-radius:24px;background:linear-gradient(145deg,#17241de8,#101713f5);box-shadow:0 24px 80px #0007}.brand-mark{width:52px;height:52px;display:grid;place-items:center;margin-bottom:28px;border:1px solid #44f59b88;border-radius:16px;color:#42f59b;background:#42f59b12;font-size:22px;font-weight:900}.eyebrow{margin:0 0 10px;color:#42f59b;font-size:11px;font-weight:800;letter-spacing:3px;text-transform:uppercase}h1{margin:0;color:#f2f7f3;font-size:clamp(30px,7vw,42px);line-height:1.12}.lead{margin:13px 0 28px;color:#aab8af;font-size:15px;line-height:1.6}.options{display:grid;gap:13px}.option{display:flex;align-items:center;gap:15px;width:100%;min-height:78px;padding:15px 18px;border:1px solid #ffffff20;border-radius:15px;color:#eff8f2;background:#ffffff08;text-align:left;text-decoration:none;cursor:pointer;transition:.18s}.option:hover{transform:translateY(-2px);border-color:#42f59b88;background:#42f59b0d}.option.primary{border-color:#42f59b;background:linear-gradient(120deg,#49f5a0,#19bf6b);color:#07140d;box-shadow:0 10px 28px #18d87527}.option.primary:hover{filter:brightness(1.08)}.option-icon{width:44px;height:44px;display:grid;place-items:center;flex:0 0 44px;border-radius:12px;background:#07140d15;font-size:20px;font-weight:900}.option:not(.primary) .option-icon{color:#42f59b;background:#42f59b12}.option-copy{display:grid;gap:4px}.option-title{font-size:16px;font-weight:800}.option-description{opacity:.72;font-size:13px}.arrow{margin-left:auto;font-size:22px}.notice{min-height:20px;margin:16px 0 0;color:#ffcf80;font-size:13px;line-height:1.5}.back{display:inline-flex;gap:9px;margin-top:25px;color:#aebbb3;font-size:14px;font-weight:700;text-decoration:none}.back:hover{color:#42f59b}@media(max-width:480px){.page-center{padding:16px}.auth-card{padding:26px 21px}.option{min-height:72px;padding:13px}}</style></head><body>${publicNavigation}<div class="page-center"><main class="auth-card"><div class="brand-mark" aria-hidden="true">EB</div><p class="eyebrow">Portal oficial · Quartel Geral</p><h1>Entrar com Roblox</h1><p class="lead">Escolha uma opção para continuar para sua conta. A verificação pela bio não pede sua senha.</p><div class="options"><a class="option primary" id="roblox-login" href="/auth/roblox/iniciar"><span class="option-icon" aria-hidden="true">↗</span><span class="option-copy"><span class="option-title">Entrar com Roblox</span><span class="option-description">Login oficial da Roblox</span></span><span class="arrow">›</span></a><a class="option" href="/roblox-entrar/entrar-pela-bio"><span class="option-icon" aria-hidden="true">✓</span><span class="option-copy"><span class="option-title">Entrar pela bio</span><span class="option-description">Verifique seu perfil usando um código temporário</span></span><span class="arrow">›</span></a></div><p id="notice" class="notice" aria-live="polite"></p><a class="back" href="/">← Voltar ao portal</a></main></div>${publicFooter}</body></html>`);
@@ -657,6 +743,12 @@ app.get("/roblox-entrar/entrar-pela-bio", (_req, res) => {
   res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b100e"><title>Entrar pela bio | Quartel Geral</title>${publicNavigationStyles}<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;color:#eef5f0;background:radial-gradient(ellipse at 50% 35%,#183328 0%,#101a16 48%,#0b100e 100%);font-family:Arial,Helvetica,sans-serif}.page-center{flex:1;padding:26px;display:grid;place-items:center}.auth-card{width:min(100%,760px);padding:clamp(24px,5vw,44px);border:1px solid #ffffff1b;border-radius:24px;background:linear-gradient(145deg,#17241def,#101713f7);box-shadow:0 24px 80px #0007}.brand-row{display:flex;align-items:center;gap:13px;margin-bottom:27px}.brand-mark{width:46px;height:46px;display:grid;place-items:center;border:1px solid #44f59b88;border-radius:14px;color:#42f59b;background:#42f59b12;font-weight:900}.brand-caption{color:#42f59b;font-size:11px;font-weight:800;letter-spacing:2.6px;text-transform:uppercase}.brand-subcaption{margin-top:5px;color:#7f9186;font-size:12px}.eyebrow{margin:0 0 9px;color:#42f59b;font-size:11px;font-weight:800;letter-spacing:3px;text-transform:uppercase}h1{margin:0;font-size:clamp(32px,6vw,46px);line-height:1.12}.intro{max-width:640px;margin:13px 0 28px;color:#aebbb3;font-size:15px;line-height:1.65}.form-label{display:block;margin-bottom:10px;font-size:14px;font-weight:800}.label-note{display:block;margin-top:5px;color:#85948b;font-size:12px;font-weight:400}.username-row{display:flex;gap:10px;width:min(100%,620px)}input{width:100%;min-width:0;padding:14px 16px;border:1px solid #43554a;border-radius:12px;outline:none;color:#f3f7f4;background:#0b100e99;font:inherit}input::placeholder{color:#728078}input:focus{border-color:#42f59b;box-shadow:0 0 0 3px #42f59b20}.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:49px;padding:12px 20px;border:1px solid #42f59b;border-radius:12px;color:#07140d;background:linear-gradient(135deg,#49f5a0,#17bd69);box-shadow:0 8px 22px #18d87524;font-size:14px;font-weight:800;white-space:nowrap;cursor:pointer;transition:transform .15s,filter .15s}.button:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.08)}.button:disabled{opacity:.62;cursor:wait}.profile-card{display:flex;align-items:center;gap:20px;width:min(100%,620px);margin-top:22px;padding:13px;border:1px solid #ffffff20;border-radius:17px;background:#ffffff08}.avatar-frame{width:132px;height:132px;flex:0 0 132px;display:grid;place-items:center;overflow:hidden;border:2px solid #27df83;border-radius:16px;background:#252e29;color:#a5b4aa;text-align:center;font-size:12px}.avatar-frame img{display:none;width:100%;height:100%;object-fit:cover}.profile-info{min-width:0}.profile-label{margin:0 0 5px;color:#9eaca3;font-size:12px;font-weight:700}.profile-name{margin:0 0 16px;overflow-wrap:anywhere;font-size:20px;font-weight:800}.code-label{margin:0 0 6px;color:#9eaca3;font-size:12px;font-weight:700}.code-display{margin:0;color:#42f59b;font-size:clamp(16px,3vw,20px);font-weight:900;letter-spacing:.7px;overflow-wrap:anywhere}.steps{display:none;width:min(100%,620px);margin-top:16px;padding:17px;border:1px solid #ffffff15;border-left:3px solid #42f59b;border-radius:12px;background:#ffffff07}.steps p{margin:0 0 14px;color:#b6c2ba;font-size:13px;line-height:1.6}.verify-row{display:flex;flex-wrap:wrap;gap:10px}.button.secondary{color:#eaf5ee;border-color:#ffffff30;background:#ffffff0a;box-shadow:none}.message{min-height:22px;margin:12px 0 0;color:#aebbb3;font-size:13px;line-height:1.5}.message.error{color:#ffaaa5}.message.success{color:#42f59b}.redirect-status{display:none;align-items:center;gap:10px;margin-top:13px;color:#42f59b;font-size:14px;font-weight:800}.redirect-status.visible{display:flex}.spinner{width:18px;height:18px;border:2px solid #42f59b44;border-top-color:#42f59b;border-radius:50%;animation:spin .75s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.back{display:inline-flex;align-items:center;gap:8px;margin-top:22px;color:#aebbb3;font-size:13px;font-weight:700;text-decoration:none}.back:hover{color:#42f59b}@media(max-width:520px){.page-center{padding:14px}.auth-card{padding:23px 18px;border-radius:19px}.username-row{flex-direction:column}.username-row .button{width:100%}.profile-card{align-items:flex-start;gap:13px}.avatar-frame{width:96px;height:96px;flex-basis:96px}.profile-name{font-size:17px;margin-bottom:13px}.steps{padding:14px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}</style></head><body>${publicNavigation}<div class="page-center"><main class="auth-card"><div class="brand-row"><div class="brand-mark" aria-hidden="true">EB</div><div><div class="brand-caption">Portal oficial</div><div class="brand-subcaption">Quartel Geral · Verificação Roblox</div></div></div><p class="eyebrow">Acesso seguro</p><h1>Entrar pela bio</h1><p class="intro">Informe seu nome de usuário Roblox. Vamos mostrar seu avatar e gerar um código temporário para você colocar na bio pública. Não pedimos senha, cookie nem código de autenticação.</p><form id="username-form"><label class="form-label" for="username">Nome de usuário Roblox<span class="label-note">Use seu usuário, não o nome de exibição.</span></label><div class="username-row"><input id="username" name="username" type="text" placeholder="@usuario" autocomplete="off" maxlength="21" required><button class="button" id="lookup-button" type="submit"><span aria-hidden="true">⌕</span>Verificar perfil</button></div></form><section id="profile-card" class="profile-card" aria-label="Perfil Roblox" hidden><div class="avatar-frame"><span id="avatar-placeholder">O avatar aparecerá aqui</span><img id="avatar" alt="Avatar Roblox"></div><div class="profile-info"><p class="profile-label">Nick no Roblox</p><p id="profile-name" class="profile-name"></p><p class="code-label">Código para a bio</p><p id="bio-code" class="code-display"></p></div></section><section id="steps" class="steps"><p>Copie o código, adicione-o à bio pública do seu perfil Roblox e volte para confirmar. O código expira em 10 minutos.</p><div class="verify-row"><button class="button secondary" id="copy-button" type="button">Copiar código</button><button class="button" id="verify-bio-button" type="button">Verificar bio</button></div></section><p id="message" class="message" role="status" aria-live="polite"></p><div id="redirect-status" class="redirect-status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Redirecionando...</span></div><a class="back" href="/entrar-roblox">← Voltar</a></main></div>${publicFooter}<script>
 const form=document.getElementById("username-form"),lookupButton=document.getElementById("lookup-button"),verifyButton=document.getElementById("verify-bio-button"),message=document.getElementById("message");let activeUserId=null,activeCode=null,activeUsername=null,activeAvatarUrl=null;function showMessage(text,type){message.textContent=text;message.className="message"+(type?" "+type:"")}form.addEventListener("submit",async event=>{event.preventDefault();lookupButton.disabled=true;lookupButton.textContent="Consultando...";showMessage("Consultando o perfil público da Roblox...");document.getElementById("steps").style.display="none";document.getElementById("profile-card").hidden=true;document.getElementById("redirect-status").classList.remove("visible");activeUserId=null;activeCode=null;try{const response=await fetch("/api/roblox/bio/iniciar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:document.getElementById("username").value})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Não foi possível consultar esse perfil.");activeUserId=String(result.userId);activeCode=result.code;activeUsername=result.username;activeAvatarUrl=result.avatarUrl;document.getElementById("profile-name").textContent="@"+result.username;document.getElementById("bio-code").textContent=result.code;document.getElementById("profile-card").hidden=false;document.getElementById("steps").style.display="block";const avatar=document.getElementById("avatar"),placeholder=document.getElementById("avatar-placeholder");avatar.onload=()=>{avatar.style.display="block";placeholder.style.display="none"};avatar.onerror=()=>{avatar.style.display="none";placeholder.style.display="block";placeholder.textContent="Avatar indisponível"};avatar.src=result.avatarUrl||"";showMessage("Perfil encontrado. Confira se este é o seu avatar.")}catch(error){showMessage(error.message,"error")}finally{lookupButton.disabled=false;lookupButton.innerHTML="<span aria-hidden='true'>⌕</span>Verificar perfil"}});document.getElementById("copy-button").addEventListener("click",async()=>{if(!activeCode)return;try{await navigator.clipboard.writeText(activeCode);showMessage("Código copiado. Cole-o na bio pública do perfil Roblox.")}catch(_error){showMessage("Não foi possível copiar automaticamente. Selecione e copie o código exibido.")}});verifyButton.addEventListener("click",async()=>{if(!activeUserId||!activeCode){showMessage("Verifique seu usuário Roblox primeiro.","error");return}verifyButton.disabled=true;verifyButton.textContent="Verificando...";try{const response=await fetch("/api/roblox/bio/verificar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({userId:activeUserId,code:activeCode})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Não foi possível verificar a bio.");try{sessionStorage.setItem("ebVerifiedRoblox",JSON.stringify({userId:result.userId,username:result.username||activeUsername,avatarUrl:result.avatarUrl||activeAvatarUrl,isGroupMember:result.isGroupMember,roleName:result.roleName,rank:result.rank}))}catch(_error){}showMessage(result.message+" Conta: @"+result.username,"success");document.getElementById("steps").style.display="none";document.getElementById("redirect-status").classList.add("visible");verifyButton.textContent="Verificado";window.setTimeout(()=>window.location.assign("/inicio"),1400)}catch(error){showMessage(error.message,"error");verifyButton.disabled=false;verifyButton.textContent="Verificar bio"}});
 </script></body></html>`);
+});
+
+app.get("/sair", (req, res) => {
+  const secure = req.secure || req.get("x-forwarded-proto") === "https";
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/" });
+  res.redirect("/");
 });
 
 app.get("/privacidade", (_req, res) => {
