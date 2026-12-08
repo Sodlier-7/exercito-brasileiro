@@ -324,7 +324,60 @@ async function getGroupMembership(userId, username) {
       rank: `${bracketedRank ? bracketedRank[0] : roleName} ${username}`
     };
   } catch (_error) {
-    return { isGroupMember: false, roleId: null, roleRank: 0, roleName: null, rank: `Cargo indisponível · ${username}` };
+    return { isGroupMember: false, lookupFailed: true, roleId: null, roleRank: 0, roleName: null, rank: `Cargo indisponível · ${username}` };
+  }
+}
+
+async function syncDiscordNicknameForLink(robloxUserId, discordUserId) {
+  if (!discordBot || !discordBot.isReady()) return { updated: 0, skipped: true };
+  const profileResponse = await fetch(`https://users.roblox.com/v1/users/${encodeURIComponent(robloxUserId)}`, { signal: AbortSignal.timeout(10000) });
+  if (!profileResponse.ok) throw new Error("Não foi possível consultar o perfil Roblox para sincronizar o apelido.");
+  const profile = await profileResponse.json();
+  const username = String(profile.name || "").trim();
+  if (!username) throw new Error("O nome de usuário Roblox não foi encontrado.");
+  const membership = await getGroupMembership(robloxUserId, username);
+  if (membership.lookupFailed) throw new Error("Não foi possível consultar a patente atual no grupo Roblox.");
+  const roleName = String(membership.roleName || "").trim();
+  const bracketStart = roleName.indexOf("[");
+  const bracketEnd = roleName.indexOf("]", bracketStart + 1);
+  const rankLabel = membership.isGroupMember
+    ? (bracketStart >= 0 && bracketEnd > bracketStart ? roleName.slice(bracketStart, bracketEnd + 1) : `[${roleName || "Membro"}]`)
+    : "Civil";
+  const nickname = `${rankLabel} ${username}`.slice(0, 32);
+  let updated = 0;
+  for (const guild of discordBot.guilds.cache.values()) {
+    try {
+      const member = await guild.members.fetch(String(discordUserId));
+      if (member.nickname === nickname || member.displayName === nickname) continue;
+      await member.setNickname(nickname, "Sincronização automática da patente Roblox");
+      updated++;
+    } catch (error) {
+      if (error.code !== 10007 && error.code !== 50013 && error.code !== 50001) {
+        console.warn(`Não foi possível sincronizar apelido no servidor ${guild.id}:`, error.message);
+      }
+    }
+  }
+  return { updated, nickname };
+}
+
+let nicknameSyncRunning = false;
+async function syncAllLinkedDiscordNicknames() {
+  if (nicknameSyncRunning || !discordBot || !discordBot.isReady() || !databasePool) return;
+  nicknameSyncRunning = true;
+  try {
+    await requireDatabase();
+    const links = await databasePool.query("SELECT roblox_user_id, discord_user_id FROM discord_links");
+    for (const link of links.rows) {
+      try {
+        await syncDiscordNicknameForLink(link.roblox_user_id, link.discord_user_id);
+      } catch (error) {
+        console.warn(`Falha ao sincronizar apelido do vínculo Roblox ${link.roblox_user_id}:`, error.message);
+      }
+    }
+  } catch (error) {
+    console.error("Falha na sincronização periódica de apelidos:", error.message);
+  } finally {
+    nicknameSyncRunning = false;
   }
 }
 
@@ -2006,6 +2059,12 @@ app.get("/auth/discord/callback", async (req, res) => {
            updated_at = NOW()`,
       [pending.robloxUserId, String(discordUser.id), discordUsername]
     );
+    try {
+      const nicknameResult = await syncDiscordNicknameForLink(pending.robloxUserId, String(discordUser.id));
+      if (nicknameResult.nickname) console.log(`Apelido Discord sincronizado: ${nicknameResult.nickname}`);
+    } catch (nicknameError) {
+      console.warn("Vínculo concluído, mas não foi possível sincronizar o apelido:", nicknameError.message);
+    }
     return res.redirect("/inicio?discord=vinculado");
   } catch (error) {
     console.error("Falha ao vincular Discord:", error.message);
@@ -2286,11 +2345,13 @@ app.get("/termos", (_req, res) => {
 app.listen(PORT, () => console.log(`Site disponível em http://localhost:${PORT}`));
 
 if (process.env.DISCORD_TOKEN) {
-  discordBot = new Client({ intents: [GatewayIntentBits.Guilds] });
+  discordBot = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
   discordBot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
     syncRobloxGroupAudit();
     setInterval(syncRobloxGroupAudit, 15000);
+    syncAllLinkedDiscordNicknames();
+    setInterval(syncAllLinkedDiscordNicknames, 5 * 60 * 1000);
   });
   discordBot.login(process.env.DISCORD_TOKEN).catch((error) => {
     console.error("Não foi possível conectar o bot. Confira o token no .env.");
