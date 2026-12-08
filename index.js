@@ -320,7 +320,7 @@ async function processMemberAction(req, res, action) {
   try {
     const user = await getRobloxUser(username);
     if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
-    if (selectedUserId && (!/^\\d{1,20}$/.test(selectedUserId) || String(user.id) !== selectedUserId)) return res.status(400).json({ error: "O jogador selecionado não corresponde ao nick informado." });
+    if (selectedUserId && (!/^\d{1,20}$/.test(selectedUserId) || String(user.id) !== selectedUserId)) return res.status(400).json({ error: "O jogador selecionado não corresponde ao nick informado." });
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) {
       return res.status(400).json({ error: "Este usuário não faz parte do grupo." });
@@ -462,6 +462,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       let timer=null;
       let requestNumber=0;
       input.addEventListener('input',()=>{
+        delete input.dataset.robloxUserId;
         const value=input.value.trim().replace(/^@/,'');
         const current=++requestNumber;
         if(timer)clearTimeout(timer);
@@ -1055,7 +1056,7 @@ app.get("/api/roblox/membros/:username/patente-atual", requireAuth, requirePaten
   const username = String(req.params.username || "").trim().replace(/^@/, "");
   const selectedUserId = typeof req.query.userId === "string" ? req.query.userId : "";
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Nick Roblox inválido." });
-  if (selectedUserId && !/^\\d{1,20}$/.test(selectedUserId)) return res.status(400).json({ error: "ID de usuário Roblox inválido." });
+  if (selectedUserId && !/^\d{1,20}$/.test(selectedUserId)) return res.status(400).json({ error: "ID de usuário Roblox inválido." });
   try {
     const user = await getRobloxUser(username);
     if (user && selectedUserId && String(user.id) !== selectedUserId) return res.status(400).json({ error: "O jogador selecionado mudou. Escolha o membro novamente." });
@@ -1091,7 +1092,7 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
   try {
     const user = await getRobloxUser(username);
     if (!user) return res.status(404).json({ error: "Usuário não encontrado no Roblox." });
-    if (selectedUserId && (!/^\\d{1,20}$/.test(selectedUserId) || String(user.id) !== selectedUserId)) return res.status(400).json({ error: "O jogador selecionado não corresponde ao nick informado." });
+    if (selectedUserId && (!/^\d{1,20}$/.test(selectedUserId) || String(user.id) !== selectedUserId)) return res.status(400).json({ error: "O jogador selecionado não corresponde ao nick informado." });
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este militar não faz parte do grupo." });
     const roles = await getGroupRoles();
