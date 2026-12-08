@@ -90,6 +90,7 @@ async function initializeDatabase() {
   `);
   await databasePool.query("CREATE INDEX IF NOT EXISTS idx_roblox_site_actions_match ON roblox_site_actions (target_user_id, action_type, created_at DESC) WHERE matched_at IS NULL");
   await databasePool.query("CREATE TABLE IF NOT EXISTS discord_rank_role_mappings (guild_id VARCHAR(32) NOT NULL, roblox_role_id VARCHAR(32) NOT NULL, roblox_role_name VARCHAR(100) NOT NULL DEFAULT '', discord_role_ids JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (guild_id, roblox_role_id))");
+  await databasePool.query("CREATE TABLE IF NOT EXISTS discord_rank_managed_roles (guild_id VARCHAR(32) NOT NULL, discord_role_id VARCHAR(32) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (guild_id, discord_role_id))");
   await databasePool.query(`
     INSERT INTO roblox_audit_sync_state (id, initialized)
     VALUES (1, FALSE)
@@ -487,6 +488,8 @@ async function getDiscordRolesForRobloxMembership(membership, guild) {
       ids.forEach(id => managedRoleIds.add(id));
       if (String(row.roblox_role_id) === String(membership.roleId)) desiredRoleIds = ids;
     }
+    const historicalManaged = await databasePool.query("SELECT discord_role_id FROM discord_rank_managed_roles WHERE guild_id = $1", [String(guild.id)]);
+    historicalManaged.rows.forEach(row => managedRoleIds.add(String(row.discord_role_id)));
   }
   if ([253, 254, 255].includes(Number(membership.roleRank))) desiredRoleIds.push(SPECIAL_COMMAND_ROLE_ID);
   return { desired: [...new Set(desiredRoleIds)], managed: managedRoleIds };
@@ -2266,6 +2269,9 @@ app.put("/api/painel/sincronizacao", requireAuth, requireRoleManagerOwner, rateL
     try {
       for (const role of robloxRoles) {
         const ids = Array.isArray(mappings[String(role.id)]) ? [...new Set(mappings[String(role.id)].map(String))] : [];
+        for (const id of ids) {
+          await databasePool.query("INSERT INTO discord_rank_managed_roles (guild_id, discord_role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [guild.id, id]);
+        }
         if (ids.length) {
           await databasePool.query("INSERT INTO discord_rank_role_mappings (guild_id, roblox_role_id, roblox_role_name, discord_role_ids, updated_at) VALUES ($1, $2, $3, $4::jsonb, NOW()) ON CONFLICT (guild_id, roblox_role_id) DO UPDATE SET roblox_role_name = EXCLUDED.roblox_role_name, discord_role_ids = EXCLUDED.discord_role_ids, updated_at = NOW()", [guild.id, String(role.id), role.name, JSON.stringify(ids)]);
         } else {
