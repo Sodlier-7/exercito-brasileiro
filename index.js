@@ -50,7 +50,28 @@ async function initializeDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  console.log("Banco PostgreSQL conectado; tabela de vínculos Discord pronta.");
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS roblox_audit_notifications (
+      audit_key VARCHAR(128) PRIMARY KEY,
+      action_type VARCHAR(80) NOT NULL DEFAULT '',
+      occurred_at TIMESTAMPTZ,
+      payload JSONB NOT NULL,
+      notified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS roblox_audit_sync_state (
+      id SMALLINT PRIMARY KEY CHECK (id = 1),
+      initialized BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query(`
+    INSERT INTO roblox_audit_sync_state (id, initialized)
+    VALUES (1, FALSE)
+    ON CONFLICT (id) DO NOTHING
+  `);
+  console.log("Banco PostgreSQL conectado; tabelas de vínculos e auditoria Roblox prontas.");
 }
 
 const databaseReady = initializeDatabase().catch((error) => {
@@ -362,6 +383,104 @@ async function robloxBotRequest(method, endpoint, body) {
   return response.status === 204 ? {} : response.json().catch(() => ({}));
 }
 
+function auditEntryKey(entry) {
+  const id = entry && (entry.id || entry.auditLogId || entry.auditId);
+  const stable = id ? String(id) : JSON.stringify(entry || {});
+  return crypto.createHash("sha256").update(stable).digest("hex");
+}
+
+function auditText(value) {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  try { return JSON.stringify(value); } catch (_error) { return String(value); }
+}
+
+function buildRobloxAuditEmbed(entry) {
+  const action = String(entry.actionType || entry.action || "Atividade");
+  const labels = {
+    ChangeRank: "Alteração de patente", JoinGroup: "Entrada no grupo",
+    LeaveGroup: "Saída do grupo", RemoveMember: "Remoção de membro",
+    BanMember: "Banimento de membro", UnbanMember: "Remoção de banimento",
+    AssignRole: "Cargo atribuído", UnassignRole: "Cargo removido",
+    PostStatus: "Aviso do grupo publicado", ChangeOwner: "Proprietário alterado",
+    SpendGroupFunds: "Gastos de fundos", UpdateRolesetRank: "Patente de cargo atualizada",
+    UpdateRolesetData: "Dados de cargo atualizados", UpdateRoleSetPosition: "Posição de cargo atualizada",
+    PublishAnnouncement: "Comunicado publicado", DeleteAnnouncement: "Comunicado removido"
+  };
+  const actorUser = entry.actor && entry.actor.user;
+  const actor = actorUser && (actorUser.username || actorUser.displayName || actorUser.name)
+    || entry.actor && (entry.actor.username || entry.actor.name)
+    || entry.actorUser && (entry.actorUser.username || entry.actorUser.name)
+    || entry.actorUserId || "Não informado";
+  const target = entry.description || entry.changeDescription || entry.target || entry.targetUser
+    || entry.member || entry.metadata || entry.details || "A Roblox não forneceu detalhes adicionais.";
+  const timestampValue = entry.created || entry.createdAt || entry.timestamp;
+  const timestamp = timestampValue ? new Date(timestampValue) : new Date();
+  return new EmbedBuilder()
+    .setColor(0x42f59b)
+    .setTitle("Auditoria do grupo · " + (labels[action] || action).slice(0, 220))
+    .addFields(
+      { name: "Responsável", value: auditText(actor).slice(0, 1024) || "Não informado", inline: true },
+      { name: "Tipo de atividade", value: action.slice(0, 1024), inline: true },
+      { name: "Detalhes", value: auditText(target).slice(0, 1024) || "Sem detalhes" }
+    )
+    .setTimestamp(Number.isNaN(timestamp.getTime()) ? new Date() : timestamp);
+}
+
+let robloxAuditSyncRunning = false;
+
+async function syncRobloxGroupAudit() {
+  if (robloxAuditSyncRunning || !databasePool || !process.env.ROBLOX_BOT_COOKIE
+    || !discordBot || !discordBot.isReady() || !process.env.DISCORD_LOG_CHANNEL_ID) return;
+  robloxAuditSyncRunning = true;
+  try {
+    await databaseReady;
+    const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
+    if (!channel || !channel.isTextBased() || typeof channel.send !== "function") {
+      throw new Error("O canal de logs configurado não permite enviar mensagens.");
+    }
+    const endpoint = new URL("https://groups.roblox.com/v1/groups/" + ROBLOX_GROUP_ID + "/audit-log");
+    endpoint.searchParams.set("limit", "100");
+    endpoint.searchParams.set("sortOrder", "Desc");
+    const result = await robloxBotRequest("GET", endpoint.toString());
+    const entries = Array.isArray(result.data) ? result.data
+      : Array.isArray(result.auditLog) ? result.auditLog
+      : Array.isArray(result.results) ? result.results : [];
+    const stateResult = await databasePool.query("SELECT initialized FROM roblox_audit_sync_state WHERE id = 1");
+    const bootstrap = !stateResult.rows[0] || !stateResult.rows[0].initialized;
+
+    for (const entry of entries.slice().reverse()) {
+      const occurred = entry.created || entry.createdAt || entry.timestamp || null;
+      const key = auditEntryKey(entry);
+      const inserted = await databasePool.query(
+        `INSERT INTO roblox_audit_notifications (audit_key, action_type, occurred_at, payload)
+         VALUES ($1, $2, $3, $4::jsonb)
+         ON CONFLICT (audit_key) DO NOTHING
+         RETURNING audit_key`,
+        [key, String(entry.actionType || entry.action || "Atividade"), occurred, JSON.stringify(entry)]
+      );
+      if (!inserted.rowCount || bootstrap) continue;
+      try {
+        await channel.send({ embeds: [buildRobloxAuditEmbed(entry)], allowedMentions: { parse: [] } });
+      } catch (sendError) {
+        await databasePool.query("DELETE FROM roblox_audit_notifications WHERE audit_key = $1", [key]);
+        throw sendError;
+      }
+    }
+
+    if (bootstrap) {
+      await databasePool.query(
+        "UPDATE roblox_audit_sync_state SET initialized = TRUE, updated_at = NOW() WHERE id = 1"
+      );
+      console.log("Auditoria Roblox sincronizada; monitoramento de novas atividades iniciado.");
+    }
+  } catch (error) {
+    console.error("Falha ao sincronizar auditoria Roblox com o Discord:", error.message);
+  } finally {
+    robloxAuditSyncRunning = false;
+  }
+}
+
 async function removeRobloxGroupMember(userId) {
   const endpoint = "https://groups.roblox.com/v1/groups/" + ROBLOX_GROUP_ID + "/users/" + encodeURIComponent(userId);
   return robloxBotRequest("DELETE", endpoint);
@@ -415,7 +534,7 @@ async function processMemberAction(req, res, action) {
       return res.status(400).json({ error: "Ação inválida." });
     }
 
-    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+    if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
         const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
         if (channel && channel.isTextBased()) {
@@ -1403,7 +1522,7 @@ app.post("/api/roblox/patentes/entregar", requireAuth, requirePatentePermission,
     if (!req.actorMembership || targetRole.rank >= req.actorMembership.roleRank) return res.status(403).json({ error: "Você só pode entregar patentes inferiores ao seu próprio Rank." });
     await setRobloxGroupRole(user.id, targetRole.id);
 
-    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+    if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
         const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
         if (channel && channel.isTextBased()) {
@@ -1450,7 +1569,7 @@ app.post("/api/roblox/patentes/painel", requireAuth, requirePanelPermission, asy
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
     await setRobloxGroupRole(user.id, targetRole.id);
-    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+    if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
         const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
         if (channel && channel.isTextBased()) {
@@ -1501,7 +1620,7 @@ app.post("/api/roblox/patentes/revogar", requireAuth, requireRevocationPermissio
     const membership = await getGroupMembership(user.id, user.name);
     if (!membership.isGroupMember) return res.status(400).json({ error: "Este jogador não está no grupo do Exército Brasileiro." });
     await setRobloxGroupRole(user.id, targetRole.id);
-    if (discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
+    if (false && discordBot && discordBot.isReady() && process.env.DISCORD_LOG_CHANNEL_ID) {
       try {
         const channel = await discordBot.channels.fetch(process.env.DISCORD_LOG_CHANNEL_ID);
         if (channel && channel.isTextBased()) {
@@ -1971,7 +2090,11 @@ app.listen(PORT, () => console.log(`Site disponível em http://localhost:${PORT}
 
 if (process.env.DISCORD_TOKEN) {
   discordBot = new Client({ intents: [GatewayIntentBits.Guilds] });
-  discordBot.once(Events.ClientReady, (client) => console.log(`Bot conectado como ${client.user.tag}`));
+  discordBot.once(Events.ClientReady, (client) => {
+    console.log(`Bot conectado como ${client.user.tag}`);
+    syncRobloxGroupAudit();
+    setInterval(syncRobloxGroupAudit, 60000);
+  });
   discordBot.login(process.env.DISCORD_TOKEN).catch((error) => {
     console.error("Não foi possível conectar o bot. Confira o token no .env.");
     console.error(error.message);
