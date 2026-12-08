@@ -2339,8 +2339,7 @@ app.post("/api/painel/roblox/cargos/criar-lista", requireAuth, requireRoleManage
     if (missing.length > freeRanks.length) {
       return res.status(409).json({ error: "Não há níveis de rank livres suficientes para criar todos os cargos que faltam sem reutilizar ranks existentes.", created, skipped });
     }
-    for (let i = 0; i < ROBLOX_INSTITUTIONAL_ROLES.length; i++) {
-      const name = ROBLOX_INSTITUTIONAL_ROLES[i];
+    for (const name of [...ROBLOX_INSTITUTIONAL_ROLES].reverse()) {
       const normalized = name.trim().toLocaleLowerCase("pt-BR");
       if (existingNames.has(normalized)) {
         skipped.push(name);
