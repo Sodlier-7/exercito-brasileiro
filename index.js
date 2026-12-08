@@ -399,7 +399,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         availableRoles.forEach(role=>{
           const opt=document.createElement('option');
           opt.value=String(role.id);
-          opt.textContent=`[${role.rank}] ${role.name}`;
+          opt.textContent='['+role.rank+'] '+role.name;
           rankSelect.append(opt);
         });
       }
@@ -464,8 +464,8 @@ const channelNavigationScript = `<script id="channel-navigation-script">
           const div=document.createElement('div');
           div.className='deliver-result-item '+(item.success?'ok':'err');
           div.textContent=item.success
-            ? `✓ @${item.username}: patente anterior (${item.oldRole}) removida e alterada para ${item.newRole}.`
-            : `✕ @${item.username}: ${item.error}`;
+            ? '✓ @'+item.username+': patente anterior ('+item.oldRole+') removida e alterada para '+item.newRole+'.'
+            : '✕ @'+item.username+': '+item.error;
           resultsBox.append(div);
         });
       }catch(error){
