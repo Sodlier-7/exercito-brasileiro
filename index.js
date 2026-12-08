@@ -3,7 +3,7 @@ require("dotenv").config();
 const crypto = require("crypto");
 const fs = require("fs");
 const express = require("express");
-const { Client, Events, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, WebhookClient, PermissionsBitField } = require("discord.js");
+const { Client, Events, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, WebhookClient, PermissionsBitField, StringSelectMenuBuilder, ChannelType, ModalBuilder, TextInputBuilder, TextInputStyle } = require("discord.js");
 const { Pool } = require("pg");
 
 const app = express();
@@ -257,6 +257,10 @@ async function initializeDatabase() {
     )
   `);
   await databasePool.query("CREATE INDEX IF NOT EXISTS idx_roblox_login_logs_confirmed_at ON roblox_login_logs (confirmed_at DESC)");
+  await databasePool.query("CREATE TABLE IF NOT EXISTS discord_ticket_configs (guild_id VARCHAR(32) PRIMARY KEY, panel_channel_id VARCHAR(32) NOT NULL, parent_category_id VARCHAR(32) NOT NULL, support_role_id VARCHAR(32) NOT NULL DEFAULT '', panel_title VARCHAR(256) NOT NULL DEFAULT 'Central de Atendimento', panel_description TEXT NOT NULL DEFAULT '', categories JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await databasePool.query("CREATE TABLE IF NOT EXISTS discord_tickets (channel_id VARCHAR(32) PRIMARY KEY, guild_id VARCHAR(32) NOT NULL, opener_id VARCHAR(32) NOT NULL, category_key VARCHAR(40) NOT NULL, category_label VARCHAR(100) NOT NULL, claimed_by VARCHAR(32) NOT NULL DEFAULT '', status VARCHAR(20) NOT NULL DEFAULT 'open', ticket_title VARCHAR(100) NOT NULL DEFAULT '', ticket_details TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), closed_at TIMESTAMPTZ)");
+  await databasePool.query("CREATE INDEX IF NOT EXISTS idx_discord_tickets_opener ON discord_tickets (guild_id, opener_id, status)");
+
   await databasePool.query(`
     INSERT INTO roblox_audit_sync_state (id, initialized)
     VALUES (1, FALSE)
@@ -3232,6 +3236,131 @@ app.get("/painel/logs", requireAuth, requireRoleManagerOwner, (_req, res) => {
   renderDashboard(res, content, "Logs de acesso");
 });
 
+
+async function getTicketConfig(guildId) {
+  await requireDatabase();
+  const r = await databasePool.query("SELECT * FROM discord_ticket_configs WHERE guild_id=$1 LIMIT 1", [String(guildId)]);
+  return r.rows[0] || null;
+}
+function cleanTicketCategories(input) {
+  return (Array.isArray(input) ? input : []).slice(0,20).map((x,i)=>({key:String(x.key||("cat_"+(i+1))).toLowerCase().replace(/[^a-z0-9_-]/g,"_").slice(0,40),label:String(x.label||"").trim().slice(0,100),description:String(x.description||"").trim().slice(0,100)})).filter(x=>x.label&&x.description);
+}
+async function handleTicketInteraction(i) {
+  if(!i.guildId||!i.guild)return;
+  if(i.isStringSelectMenu()&&i.customId==="eb_ticket_select"){
+    await i.deferReply({ephemeral:true});
+    try{
+      const cfg=await getTicketConfig(i.guildId);if(!cfg)throw Error("Sistema de tickets não configurado.");
+      const cat=cleanTicketCategories(cfg.categories).find(x=>x.key===i.values[0]);if(!cat)throw Error("Categoria inválida.");
+      const existing=await databasePool.query("SELECT channel_id FROM discord_tickets WHERE guild_id=$1 AND opener_id=$2 AND status='open' LIMIT 1",[i.guildId,i.user.id]);
+      if(existing.rowCount){const old=await i.guild.channels.fetch(existing.rows[0].channel_id).catch(()=>null);if(old)throw Error("Você já tem um ticket aberto: "+old.toString());}
+      const parent=await i.guild.channels.fetch(cfg.parent_category_id).catch(()=>null);if(!parent||parent.type!==ChannelType.GuildCategory)throw Error("Categoria de tickets não encontrada.");
+      const me=i.guild.members.me||await i.guild.members.fetchMe();
+      const overwrites=[
+        {id:i.guild.roles.everyone.id,deny:[PermissionsBitField.Flags.ViewChannel]},
+        {id:i.user.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.AttachFiles]},
+        {id:me.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.ManageChannels,PermissionsBitField.Flags.ManageMessages]}
+      ];
+      if(cfg.support_role_id&&await i.guild.roles.fetch(cfg.support_role_id).catch(()=>null))overwrites.push({id:cfg.support_role_id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory]});
+      const name=("ticket-"+i.user.username.toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-")).slice(0,90);
+      const channel=await i.guild.channels.create({name,type:ChannelType.GuildText,parent:parent.id,permissionOverwrites:overwrites,topic:"Ticket de "+i.user.tag+" · "+cat.label,reason:"Abertura de ticket"});
+      try{await databasePool.query("INSERT INTO discord_tickets (channel_id,guild_id,opener_id,category_key,category_label,ticket_title,ticket_details) VALUES ($1,$2,$3,$4,$5,$6,$7)",[channel.id,i.guildId,i.user.id,cat.key,cat.label,cat.label,cat.description]);}catch(e){await channel.delete().catch(()=>{});throw e;}
+      const embed=new EmbedBuilder().setColor(0xc5a65e).setTitle("ATENDIMENTO · "+cat.label).setDescription(cat.description+"\n\n**Solicitante:** "+i.user.toString()+"\n**Responsável:** Aguardando claim\n**Status:** Aberto").setFooter({text:"Exército Brasileiro · Central de Atendimento"}).setTimestamp();
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("eb_ticket_claim").setLabel("Assumir").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("eb_ticket_edit").setLabel("Editar").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("eb_ticket_close").setLabel("Fechar").setStyle(ButtonStyle.Danger));
+      await channel.send({content:i.user.toString()+(cfg.support_role_id?" <@&"+cfg.support_role_id+">":""),embeds:[embed],components:[row]});
+      await i.editReply({content:"Ticket criado: "+channel.toString()});
+    }catch(e){await i.editReply({content:e.message||"Não foi possível abrir o ticket."});}
+    return;
+  }
+  if(i.isButton()&&["eb_ticket_claim","eb_ticket_edit","eb_ticket_close","eb_ticket_reopen"].includes(i.customId)){
+    const q=await databasePool.query("SELECT * FROM discord_tickets WHERE channel_id=$1 AND guild_id=$2 LIMIT 1",[i.channelId,i.guildId]);
+    const t=q.rows[0];if(!t)return i.reply({content:"Canal não registrado como ticket.",ephemeral:true});
+    const cfg=await getTicketConfig(i.guildId),opener=t.opener_id===i.user.id;
+    const staff=Boolean((cfg&&cfg.support_role_id&&i.member.roles?.cache?.has(cfg.support_role_id))||i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels));
+    if(i.customId==="eb_ticket_claim"){
+      if(!staff)return i.reply({content:"Somente a equipe pode assumir tickets.",ephemeral:true});
+      if(t.status!=="open")return i.reply({content:"Ticket fechado.",ephemeral:true});
+      if(t.claimed_by&&t.claimed_by!==i.user.id)return i.reply({content:"Este ticket já foi assumido.",ephemeral:true});
+      await databasePool.query("UPDATE discord_tickets SET claimed_by=$1 WHERE channel_id=$2",[i.user.id,i.channelId]);
+      const e=EmbedBuilder.from(i.message.embeds[0]);e.setDescription(String(e.data.description||"").replace(/\*\*Responsável:\*\*.*(\n|$)/,"**Responsável:** "+i.user.toString()+"$1"));return i.update({embeds:[e]});
+    }
+    if(i.customId==="eb_ticket_edit"){
+      if(!staff&&!opener)return i.reply({content:"Você não pode editar este ticket.",ephemeral:true});
+      if(t.status!=="open")return i.reply({content:"Reabra o ticket antes de editar.",ephemeral:true});
+      const m=new ModalBuilder().setCustomId("eb_ticket_edit:"+i.channelId).setTitle("Editar ticket");
+      m.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("title").setLabel("Título").setStyle(TextInputStyle.Short).setMaxLength(90).setRequired(true).setValue(t.ticket_title||t.category_label)),new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("details").setLabel("Descrição").setStyle(TextInputStyle.Paragraph).setMaxLength(900).setRequired(true).setValue(t.ticket_details||"")));
+      return i.showModal(m);
+    }
+    if(i.customId==="eb_ticket_close"){
+      if(!staff&&!opener)return i.reply({content:"Você não pode fechar este ticket.",ephemeral:true});
+      if(t.status==="closed")return i.reply({content:"Este ticket já está fechado.",ephemeral:true});
+      await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).catch(()=>{});
+      await i.channel.setName(("fechado-"+i.channel.name).slice(0,95)).catch(()=>{});
+      await databasePool.query("UPDATE discord_tickets SET status='closed',closed_at=NOW() WHERE channel_id=$1",[i.channelId]);
+      return i.reply({content:"Ticket fechado por "+i.user.toString()+".",components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("eb_ticket_reopen").setLabel("Reabrir ticket").setStyle(ButtonStyle.Primary))]});
+    }
+    if(i.customId==="eb_ticket_reopen"){
+      if(!staff)return i.reply({content:"Somente a equipe pode reabrir tickets.",ephemeral:true});
+      if(t.status!=="closed")return i.reply({content:"Este ticket já está aberto.",ephemeral:true});
+      await i.channel.permissionOverwrites.edit(t.opener_id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}).catch(()=>{});
+      await i.channel.setName(i.channel.name.replace(/^fechado-/,"").slice(0,95)).catch(()=>{});
+      await databasePool.query("UPDATE discord_tickets SET status='open',closed_at=NULL WHERE channel_id=$1",[i.channelId]);
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("eb_ticket_claim").setLabel("Assumir").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("eb_ticket_edit").setLabel("Editar").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("eb_ticket_close").setLabel("Fechar").setStyle(ButtonStyle.Danger));
+      return i.reply({content:"Ticket reaberto por "+i.user.toString()+".",components:[row]});
+    }
+  }
+  if(i.isModalSubmit()&&i.customId.startsWith("eb_ticket_edit:")){
+    const channelId=i.customId.split(":")[1],q=await databasePool.query("SELECT * FROM discord_tickets WHERE channel_id=$1 AND guild_id=$2 LIMIT 1",[channelId,i.guildId]),t=q.rows[0];
+    if(!t||t.status!=="open")return i.reply({content:"Ticket não encontrado ou fechado.",ephemeral:true});
+    const cfg=await getTicketConfig(i.guildId),staff=Boolean((cfg&&cfg.support_role_id&&i.member.roles?.cache?.has(cfg.support_role_id))||i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels));
+    if(t.opener_id!==i.user.id&&!staff)return i.reply({content:"Você não pode editar este ticket.",ephemeral:true});
+    const title=i.fields.getTextInputValue("title").trim(),details=i.fields.getTextInputValue("details").trim();if(!title||!details)return i.reply({content:"Preencha todos os campos.",ephemeral:true});
+    await databasePool.query("UPDATE discord_tickets SET ticket_title=$1,ticket_details=$2 WHERE channel_id=$3",[title,details,channelId]);
+    await i.channel.setTopic(("Ticket · "+title+" · "+i.user.tag).slice(0,1024)).catch(()=>{});
+    const e=new EmbedBuilder().setColor(0xc5a65e).setTitle("ATENDIMENTO · "+title).setDescription(details+"\n\n**Solicitante:** <@"+t.opener_id+">\n**Responsável:** "+(t.claimed_by?"<@"+t.claimed_by+">":"Aguardando claim")+"\n**Status:** Aberto").setFooter({text:"Exército Brasileiro · Central de Atendimento"}).setTimestamp();
+    await i.reply({content:"Ticket atualizado."});await i.channel.send({embeds:[e]});
+  }
+}
+
+
+app.get("/api/painel/tickets/servidores",requireAuth,requireRoleManagerOwner,(_req,res)=>{
+  if(!discordBot||!discordBot.isReady())return res.status(503).json({error:"O bot Discord está offline."});
+  res.set("Cache-Control","no-store");res.json({servers:discordBot.guilds.cache.map(g=>({id:g.id,name:g.name}))});
+});
+app.get("/api/painel/tickets/config",requireAuth,requireRoleManagerOwner,async(req,res)=>{
+  try{const c=await getTicketConfig(req.query.guildId);res.set("Cache-Control","no-store");res.json({config:c||null});}catch(e){res.status(400).json({error:e.message});}
+});
+app.post("/api/painel/tickets/config",requireAuth,requireRoleManagerOwner,rateLimit("ticket-config-save",20,60000),async(req,res)=>{
+  try{
+    if(!discordBot||!discordBot.isReady())throw Error("Bot Discord offline.");await requireDatabase();
+    const id=String(req.body?.guildId||"");if(!/^\d{17,20}$/.test(id))throw Error("ID de servidor inválido.");
+    const guild=await discordBot.guilds.fetch(id),panelId=String(req.body?.panelChannelId||""),parentId=String(req.body?.parentCategoryId||""),roleId=String(req.body?.supportRoleId||"");
+    if(!/^\d{17,20}$/.test(panelId)||!/^\d{17,20}$/.test(parentId))throw Error("Informe IDs válidos para o canal do painel e a categoria.");
+    const panel=await guild.channels.fetch(panelId),parent=await guild.channels.fetch(parentId);
+    if(!panel||panel.type!==ChannelType.GuildText)throw Error("Canal do painel inválido.");
+    if(!parent||parent.type!==ChannelType.GuildCategory)throw Error("Categoria de tickets inválida.");
+    if(roleId&&!await guild.roles.fetch(roleId).catch(()=>null))throw Error("Cargo de atendimento não encontrado.");
+    const cats=cleanTicketCategories(req.body?.categories);if(!cats.length)throw Error("Cadastre pelo menos uma categoria.");
+    if(new Set(cats.map(x=>x.key)).size!==cats.length)throw Error("Categorias repetidas.");
+    const title=String(req.body?.panelTitle||"Central de Atendimento").trim().slice(0,256),desc=String(req.body?.panelDescription||"Selecione uma categoria.").trim().slice(0,3000);
+    await databasePool.query("INSERT INTO discord_ticket_configs (guild_id,panel_channel_id,parent_category_id,support_role_id,panel_title,panel_description,categories,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,NOW()) ON CONFLICT (guild_id) DO UPDATE SET panel_channel_id=EXCLUDED.panel_channel_id,parent_category_id=EXCLUDED.parent_category_id,support_role_id=EXCLUDED.support_role_id,panel_title=EXCLUDED.panel_title,panel_description=EXCLUDED.panel_description,categories=EXCLUDED.categories,updated_at=NOW()",[id,panelId,parentId,roleId,title,desc,JSON.stringify(cats)]);
+    res.json({success:true,message:"Configuração salva com sucesso."});
+  }catch(e){res.status(400).json({error:e.message||"Falha ao salvar."});}
+});
+app.post("/api/painel/tickets/publicar",requireAuth,requireRoleManagerOwner,rateLimit("ticket-panel-publish",10,60000),async(req,res)=>{
+  try{
+    const c=await getTicketConfig(String(req.body?.guildId||""));if(!c)throw Error("Salve a configuração primeiro.");
+    const guild=await discordBot.guilds.fetch(c.guild_id),channel=await guild.channels.fetch(c.panel_channel_id);
+    if(!channel||channel.type!==ChannelType.GuildText)throw Error("Canal de publicação indisponível.");
+    const cats=cleanTicketCategories(c.categories),embed=new EmbedBuilder().setColor(0xc5a65e).setTitle(c.panel_title).setDescription(c.panel_description).setFooter({text:"Exército Brasileiro · Central de Atendimento"}).setTimestamp();
+    const menu=new StringSelectMenuBuilder().setCustomId("eb_ticket_select").setPlaceholder("Selecione a categoria do atendimento").addOptions(cats.map(x=>({label:x.label,description:x.description,value:x.key})));
+    await channel.send({embeds:[embed],components:[new ActionRowBuilder().addComponents(menu)]});res.json({success:true,message:"Painel publicado em #"+channel.name+"."});
+  }catch(e){res.status(400).json({error:e.message||"Falha ao publicar."});}
+});
+app.get("/painel/ticket",requireAuth,requireRoleManagerOwner,(_req,res)=>{
+  const content=fs.readFileSync(require("path").join(__dirname,"ticket.html"),"utf8");renderDashboard(res,content,"Tickets");
+});
+
 app.get("/painel", requireAuth, requireRoleManagerOwner, (_req, res) => {
   const content = fs.readFileSync(require("path").join(__dirname, "painel.html"), "utf8");
   renderDashboard(res, content, "Painel");
@@ -3286,6 +3415,7 @@ if (process.env.DISCORD_TOKEN) {
   discordBot.on("warn", (message) => {
     console.warn("Discord:", message);
   });
+  discordBot.on(Events.InteractionCreate, i => { handleTicketInteraction(i).catch(e => { console.error("Tickets:",e.message); if(i.isRepliable()&&!i.replied&&!i.deferred)i.reply({content:"Falha ao processar o ticket.",ephemeral:true}).catch(()=>{}); }); });
   discordBot.once(Events.ClientReady, (client) => {
     console.log(`Bot conectado como ${client.user.tag}`);
     console.log("Sincronização automática periódica desativada; os cargos serão atualizados por ação manual ou alteração de patente pelo site.");
