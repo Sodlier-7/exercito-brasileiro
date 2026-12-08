@@ -3,6 +3,7 @@ require("dotenv").config();
 const crypto = require("crypto");
 const express = require("express");
 const { Client, Events, GatewayIntentBits, EmbedBuilder } = require("discord.js");
+const { Pool } = require("pg");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -23,6 +24,37 @@ const pendingAuthorizations = new Map();
 let cachedRoles = null;
 let rolesCacheExpiresAt = 0;
 let discordBot = null;
+
+const databasePool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.DATABASE_URL.includes("localhost") ? false : { rejectUnauthorized: false },
+      max: 5,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    })
+  : null;
+
+async function initializeDatabase() {
+  if (!databasePool) {
+    console.warn("DATABASE_URL não configurada; os vínculos Discord não poderão ser armazenados.");
+    return;
+  }
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS discord_links (
+      roblox_user_id VARCHAR(32) PRIMARY KEY,
+      discord_user_id VARCHAR(32) NOT NULL UNIQUE,
+      discord_username VARCHAR(100) NOT NULL DEFAULT '',
+      linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  console.log("Banco PostgreSQL conectado; tabela de vínculos Discord pronta.");
+}
+
+initializeDatabase().catch((error) => {
+  console.error("Falha ao preparar o banco PostgreSQL:", error.message);
+});
 
 const HIERARCHY_SECTIONS = [
   { title: "[ADM-G] Administração Geral", ranks: [248, 249, 250, 251, 253, 254, 255], color: "#f6c453" },
