@@ -313,8 +313,9 @@ function getOAuthConfig() {
 }
 
 function createBioCode() {
-  const words = ["lobo", "tigre", "falcao", "soldado", "escudo", "quartel", "patria", "capitao", "fortaleza", "comando", "missao", "bravo", "vitoria", "sentinela", "batalhao", "exercito", "altiva"];
-  return `eb-do-biel-${crypto.randomBytes(16).toString("hex")}`;
+  const words = ["lobo","tigre","falcao","soldado","escudo","quartel","patria","capitao","fortaleza","comando","missao","bravo","vitoria","sentinela","batalhao","exercito","altivo","aguia","pantera","leao","onca","raposa","cavalo","lince","corvo","furao","javali","tubarao","golfinho","foguete","estrela","cometa","planeta","universo","galaxia","orbita","cosmos","meteoro","raio","trovao","tempestade","vendaval","furacao","nevasca","chama","brasa","fogo","gelo","vento","oceano","mar","rio","montanha","vale","floresta","deserto","ilha","horizonte","aurora","crepusculo","amanhecer","sol","lua","sombra","luz","brilho","cristal","diamante","rubi","safira","esmeralda","ouro","prata","aco","ferro","bronze","muralha","torre","castelo","forte","arsenal","estandarte","bandeira","honra","coragem","lealdade","justica","disciplina","lider","guardiao","protetor","vigia","sentinelao","explorador","pioneiro","vanguarda","legado","gloria","destino","renascer"];
+  const word = words[crypto.randomInt(words.length)];
+  return `eb-do-biel-${word}`;
 }
 
 
@@ -2336,7 +2337,7 @@ app.post("/api/roblox/bio/verificar", rateLimit("bio-verificar", 12, 10 * 60 * 1
   const userId = String(req.body.userId || "");
   const code = typeof req.body.code === "string" ? req.body.code.trim().toLowerCase() : "";
   const pending = pendingBioCodes.get(userId);
-  if (!/^\d+$/.test(userId) || !/^eb-do-biel-[a-f0-9]{32}$/.test(code) || !pending) return res.status(400).json({ error: "Inicie a verificação informando seu usuário Roblox primeiro." });
+  if (!/^\d+$/.test(userId) || !/^eb-do-biel-[a-z]+$/.test(code) || !pending) return res.status(400).json({ error: "Inicie a verificação informando seu usuário Roblox primeiro." });
   if (pending.expiresAt < Date.now()) {
     pendingBioCodes.delete(userId);
     return res.status(410).json({ error: "O código expirou. Gere um novo código." });
