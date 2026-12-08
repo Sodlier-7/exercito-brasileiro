@@ -2292,20 +2292,21 @@ app.patch("/api/painel/cargos/:roleId", requireAuth, requireRoleManagerOwner, ra
     const color = String(req.body?.color || "#000000");
     if (!name || name.length > 100) return res.status(400).json({ error: "O nome deve ter entre 1 e 100 caracteres." });
     if (!/^#[0-9a-fA-F]{6}$/.test(color)) return res.status(400).json({ error: "Escolha uma cor hexadecimal válida." });
+    let requestedPosition = null;
+    if (req.body?.position !== undefined) {
+      requestedPosition = Number(req.body.position);
+      const maximum = Math.max(1, botMember.roles.highest.position - 1);
+      if (!Number.isInteger(requestedPosition) || requestedPosition < 1 || requestedPosition > maximum) {
+        return res.status(400).json({ error: "A posição precisa ficar abaixo do cargo mais alto do bot." });
+      }
+    }
     await role.edit({
       name,
       color,
       permissions: getRoleManagerPermissions(req.body?.permissions),
       reason: "Cargo atualizado pelo gerenciador exclusivo do portal Roblox"
     });
-    if (req.body?.position !== undefined) {
-      const position = Number(req.body.position);
-      const maximum = Math.max(1, botMember.roles.highest.position - 1);
-      if (!Number.isInteger(position) || position < 1 || position > maximum) {
-        return res.status(400).json({ error: "A posição precisa ficar abaixo do cargo mais alto do bot." });
-      }
-      await role.setPosition(position);
-    }
+    if (requestedPosition !== null) await role.setPosition(requestedPosition);
     res.json({ success: true });
   } catch (error) {
     res.status(400).json({ error: error.message || "Não foi possível atualizar o cargo." });
