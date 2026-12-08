@@ -3268,7 +3268,8 @@ function cleanTicketPanels(input) {
 async function getTicketPanelConfig(guildId,panelKey) {
  const base=await getTicketConfig(guildId);if(!base)return null;
  const panel=cleanTicketPanels(base.panels).find(x=>x.key===panelKey);if(!panel)return null;
- return {...base,panel_key:panel.key,panel_label:panel.label,panel_title:panel.title,panel_description:panel.description,panel_channel_id:panel.panelChannelId||base.panel_channel_id,parent_category_id:panel.parentCategoryId||base.parent_category_id,categories:panel.categories};
+ const legacy=!Array.isArray(base.panels)||!base.panels.length;
+ return {...base,panel_key:panel.key,panel_label:panel.label,panel_title:legacy&&panelKey==="militar"?(base.panel_title||panel.title):panel.title,panel_description:legacy&&panelKey==="militar"?(base.panel_description||panel.description):panel.description,panel_channel_id:panel.panelChannelId||(legacy&&panelKey==="militar"?base.panel_channel_id:""),parent_category_id:panel.parentCategoryId||(legacy&&panelKey==="militar"?base.parent_category_id:""),categories:legacy&&panelKey==="militar"&&Array.isArray(base.categories)&&base.categories.length?cleanTicketCategories(base.categories):panel.categories};
 }
 async function handleTicketInteraction(i) {
   if(!i.guildId||!i.guild)return;
@@ -3355,7 +3356,7 @@ app.get("/api/painel/tickets/servidores",requireAuth,requireRoleManagerOwner,(_r
   res.set("Cache-Control","no-store");res.json({servers:discordBot.guilds.cache.map(g=>({id:g.id,name:g.name}))});
 });
 app.get("/api/painel/tickets/config",requireAuth,requireRoleManagerOwner,async(req,res)=>{
-  try{const c=await getTicketConfig(req.query.guildId);res.set("Cache-Control","no-store");res.json({config:c?{...c,panels:cleanTicketPanels(c.panels)}:null});}catch(e){res.status(400).json({error:e.message});}
+  try{const c=await getTicketConfig(req.query.guildId);const panels=c?cleanTicketPanels(c.panels).map((p,i)=>({...p,...(!Array.isArray(c.panels)||!c.panels.length)&&i===0?{title:c.panel_title||p.title,description:c.panel_description||p.description,panelChannelId:c.panel_channel_id||"",parentCategoryId:c.parent_category_id||"",categories:cleanTicketCategories(c.categories).length?cleanTicketCategories(c.categories):p.categories}:{}})):[];res.set("Cache-Control","no-store");res.json({config:c?{...c,panels}:null});}catch(e){res.status(400).json({error:e.message});}
 });
 app.post("/api/painel/tickets/config",requireAuth,requireRoleManagerOwner,rateLimit("ticket-config-save",20,60000),async(req,res)=>{
  try{
