@@ -764,7 +764,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
       {name:'Entregar',icon:'✦',key:'entregar'},
       {name:'Logs',icon:'▤',key:'logs'},
       {name:'Hierarquia',icon:'♧',key:'hierarquia'},
-      {name:'Punição',icon:'⚖',key:'punicao'}
+      {name:'Punições',icon:'⚖',key:'punicao'}
     ]}
   ];
 
@@ -773,7 +773,7 @@ const channelNavigationScript = `<script id="channel-navigation-script">
     regras:{title:'Regras',icon:'≡',category:'Entrada',intro:'Consulte os documentos oficiais diretamente nesta página.',cards:[['Regras Gerais','Leia as orientações completas da organização.'],['Normas e Procedimentos','Confira os procedimentos oficiais aplicáveis aos membros.']],rules:true},
     entregar:{title:'Entregar',icon:'✦',category:'Exército Brasileiro',intro:'Selecione o nick do militar e a nova patente. O bot atualizará o cargo no grupo Roblox substituindo automaticamente a patente anterior.',cards:[['Entrega','Informe o usuário Roblox e a nova patente.'],['Revogação','Cargos autorizados podem escolher uma patente de destino entre os Ranks 1 e 15.'],['Lote','Use o botão "+ Adicionar outra patente" para entregar várias de uma vez.']],deliver:true},
     logs:{title:'Logs',icon:'▤',category:'Exército Brasileiro',intro:'Consulte os registros de atividade e alterações realizadas no grupo Roblox.',cards:[['Auditoria Roblox','Os registros são carregados diretamente da auditoria do grupo.'],['Atualização','Use o botão para atualizar os registros mais recentes.']],logs:true},
-    punicao:{title:'Punição',icon:'⚖',category:'Exército Brasileiro',intro:'Selecione o membro e a infração prevista nos documentos oficiais. O sistema identifica a medida disciplinar correspondente.',cards:[['Enquadramento','Escolha a base punitiva aplicável e informe o contexto.'],['Aplicação automática','A medida será definida pela categoria selecionada.'],['Registro','A ação e o motivo serão registrados nos logs.']],memberAction:'punicao'}
+    punicao:{title:'Punições',icon:'⚖',category:'Exército Brasileiro',intro:'Selecione o membro e a infração prevista nos documentos oficiais. O sistema identifica a medida disciplinar correspondente.',cards:[['Enquadramento','Escolha a base punitiva aplicável e informe o contexto.'],['Aplicação automática','A medida será definida pela categoria selecionada.'],['Registro','A ação e o motivo serão registrados nos logs.']],memberAction:'punicao'}
   };
 
   let inicioHTML=null;
@@ -1400,7 +1400,6 @@ const channelNavigationScript = `<script id="channel-navigation-script">
         return;
       }
       if(!reasonInput.value){const error=document.createElement('div');error.className='deliver-result-item err';error.textContent='Selecione uma categoria do regulamento disciplinar.';result.append(error);return;}
-      const selectedMeasure=reasonInput.value.split('|').pop();
       const confirmed=window.confirm('Confirma a medida disciplinar ('+selectedMeasure+') para @'+username+'?');
       if(!confirmed)return;
       submit.disabled=true;
