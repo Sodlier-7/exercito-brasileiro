@@ -92,6 +92,18 @@ async function initializeDatabase() {
   await databasePool.query("CREATE TABLE IF NOT EXISTS discord_rank_role_mappings (guild_id VARCHAR(32) NOT NULL, roblox_role_id VARCHAR(32) NOT NULL, roblox_role_name VARCHAR(100) NOT NULL DEFAULT '', discord_role_ids JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (guild_id, roblox_role_id))");
   await databasePool.query("CREATE TABLE IF NOT EXISTS discord_rank_managed_roles (guild_id VARCHAR(32) NOT NULL, discord_role_id VARCHAR(32) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (guild_id, discord_role_id))");
   await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS roblox_login_logs (
+      id BIGSERIAL PRIMARY KEY,
+      roblox_user_id VARCHAR(32) NOT NULL,
+      username VARCHAR(100) NOT NULL,
+      display_name VARCHAR(100) NOT NULL DEFAULT '',
+      auth_method VARCHAR(30) NOT NULL,
+      rank_name VARCHAR(100) NOT NULL DEFAULT '',
+      confirmed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query("CREATE INDEX IF NOT EXISTS idx_roblox_login_logs_confirmed_at ON roblox_login_logs (confirmed_at DESC)");
+  await databasePool.query(`
     INSERT INTO roblox_audit_sync_state (id, initialized)
     VALUES (1, FALSE)
     ON CONFLICT (id) DO NOTHING
@@ -115,6 +127,25 @@ async function getDiscordOAuthConfig() {
 async function requireDatabase() {
   if (!databasePool) throw new Error("O banco PostgreSQL não está configurado no servidor.");
   await databaseReady;
+}
+
+async function recordLoginConfirmation(account, method) {
+  try {
+    await requireDatabase();
+    await databasePool.query(
+      `INSERT INTO roblox_login_logs (roblox_user_id, username, display_name, auth_method, rank_name)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        String(account.userId),
+        String(account.username || "Não informado").slice(0, 100),
+        String(account.displayName || account.username || "").slice(0, 100),
+        String(method).slice(0, 30),
+        String(account.roleName || account.rank || "Não informado").slice(0, 100)
+      ]
+    );
+  } catch (error) {
+    console.warn("Não foi possível registrar a confirmação de login:", error.message);
+  }
 }
 
 const HIERARCHY_SECTIONS = [
@@ -2351,6 +2382,7 @@ app.post("/api/roblox/bio/verificar", rateLimit("bio-verificar", 12, 10 * 60 * 1
     const group = await getGroupMembership(userId, profile.name);
     pendingBioCodes.delete(userId);
     const account = { userId, username: profile.name, avatarUrl: pending.avatarUrl, ...group, verifiedWith: "bio" };
+    await recordLoginConfirmation(account, "Bio Roblox");
     setSessionCookie(req, res, account);
     res.json({ success: true, userId, username: profile.name, avatarUrl: pending.avatarUrl, ...group, message: "Bio verificada com sucesso!" });
   } catch (error) {
@@ -2736,6 +2768,7 @@ app.get("/auth/roblox/callback", async (req, res) => {
     } catch (_profileError) {}
     const membership = await getGroupMembership(userId, username);
     const account = { userId, username, displayName, avatarUrl, ...membership, verifiedWith: "roblox-oauth" };
+    await recordLoginConfirmation(account, "OAuth Roblox");
     setSessionCookie(req, res, account);
     res.set("Cache-Control", "no-store");
     return res.status(200).send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Login confirmado</title></head><body><p>Login confirmado. Redirecionando para o painel…</p><script>const account=${safeJson(account)};try{sessionStorage.setItem("ebVerifiedRoblox",JSON.stringify(account))}catch(_storageError){}location.replace(${safeJson(LOGIN_PATH)});</script></body></html>`);
@@ -2904,6 +2937,74 @@ async function loadHierarchy(account){const root=document.getElementById("hierar
 (()=>{const sidebar=document.getElementById("dashboard-sidebar"),toggle=document.getElementById("mobile-menu-toggle"),backdrop=document.getElementById("sidebar-backdrop");if(!sidebar||!toggle||!backdrop)return;const mobile=()=>window.matchMedia("(max-width:760px)").matches;function setOpen(open){if(!mobile())open=false;sidebar.classList.toggle("is-open",open);backdrop.classList.toggle("is-visible",open);toggle.setAttribute("aria-expanded",String(open));toggle.querySelector("span:last-child").textContent=open?"FECHAR":"MENU";document.body.classList.toggle("menu-open",open)}toggle.addEventListener("click",()=>setOpen(!sidebar.classList.contains("is-open")));backdrop.addEventListener("click",()=>setOpen(false));sidebar.querySelectorAll(".side-nav a").forEach(link=>link.addEventListener("click",()=>setOpen(false)));document.addEventListener("keydown",event=>{if(event.key==="Escape")setOpen(false)});window.addEventListener("resize",()=>{if(!mobile())setOpen(false)})})();
 </script>${channelNavigationScript}</body></html>`);
 }
+
+app.get("/api/painel/logs/acessos", requireAuth, requireRoleManagerOwner, async (_req, res) => {
+  try {
+    await requireDatabase();
+    const result = await databasePool.query(
+      `SELECT id, roblox_user_id, username, display_name, auth_method, rank_name, confirmed_at
+       FROM roblox_login_logs
+       ORDER BY confirmed_at DESC
+       LIMIT 200`
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ logs: result.rows });
+  } catch (error) {
+    res.status(503).json({ error: error.message || "Não foi possível carregar os logs de acesso." });
+  }
+});
+
+app.get("/painel/logs", requireAuth, requireRoleManagerOwner, (_req, res) => {
+  const content = `<section style="max-width:1120px;margin:0 auto;color:#eef5f0">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px">
+      <div><p style="margin:0 0 7px;color:#58e99d;font-size:10px;font-weight:900;letter-spacing:2px">AUDITORIA DE ACESSO</p><h1 style="margin:0;font-size:clamp(24px,4vw,32px)">Logs de entrada</h1><p style="margin:8px 0 0;color:#aab8af;font-size:13px">Contas Roblox que concluíram a autenticação e confirmaram a entrada no portal.</p></div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap"><a href="/painel" style="display:inline-flex;align-items:center;padding:10px 14px;border:1px solid #42f59b55;border-radius:9px;color:#65eaa2;text-decoration:none;font-size:12px;font-weight:800">← Voltar ao painel</a><button id="login-logs-refresh" type="button" style="padding:10px 14px;border:0;border-radius:9px;color:#06140c;background:#42f59b;font-weight:900;cursor:pointer">Atualizar</button></div>
+    </div>
+    <div id="login-logs-status" style="margin-bottom:14px;padding:12px 14px;border:1px solid #ffffff20;border-radius:10px;color:#c5d1c9;background:#0d1510;font-size:12px">Carregando registros...</div>
+    <div style="overflow-x:auto;border:1px solid #ffffff1b;border-radius:13px;background:#111a14">
+      <table style="width:100%;border-collapse:collapse;min-width:680px;text-align:left">
+        <thead><tr style="color:#8fa196;background:#0c120e;font-size:11px;text-transform:uppercase;letter-spacing:.7px"><th style="padding:14px">Conta Roblox</th><th style="padding:14px">ID Roblox</th><th style="padding:14px">Método</th><th style="padding:14px">Patente no momento</th><th style="padding:14px">Confirmação</th></tr></thead>
+        <tbody id="login-logs-body"><tr><td colspan="5" style="padding:24px;color:#9aaba0;text-align:center">Carregando...</td></tr></tbody>
+      </table>
+    </div>
+    <p style="margin:12px 0 0;color:#819187;font-size:11px">São exibidas as 200 confirmações mais recentes. O horário é apresentado no fuso de Brasília.</p>
+  </section>
+  <script>
+  (()=>{
+    const body=document.getElementById("login-logs-body");
+    const status=document.getElementById("login-logs-status");
+    const refresh=document.getElementById("login-logs-refresh");
+    function cell(row,value){const td=document.createElement("td");td.style.cssText="padding:13px 14px;border-top:1px solid #ffffff12;color:#dce8df;font-size:12px";td.textContent=value;row.append(td)}
+    async function load(){
+      refresh.disabled=true;refresh.textContent="Carregando...";status.textContent="Buscando confirmações recentes...";
+      try{
+        const response=await fetch("/api/painel/logs/acessos",{headers:{Accept:"application/json"},cache:"no-store"});
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||"Falha ao consultar os registros.");
+        body.replaceChildren();
+        if(!Array.isArray(data.logs)||!data.logs.length){
+          const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.textContent="Ainda não há confirmações registradas.";td.style.cssText="padding:24px;color:#9aaba0;text-align:center";tr.append(td);body.append(tr);
+        }else{
+          for(const item of data.logs){
+            const tr=document.createElement("tr");
+            cell(tr,(item.username||"Não informado")+(item.display_name&&item.display_name!==item.username?" · "+item.display_name:""));
+            cell(tr,item.roblox_user_id||"—");
+            cell(tr,item.auth_method||"—");
+            cell(tr,item.rank_name||"Não informado");
+            const date=new Date(item.confirmed_at);
+            cell(tr,Number.isNaN(date.getTime())?"—":date.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}));
+            body.append(tr);
+          }
+        }
+        status.textContent=data.logs.length+" confirmação(ões) carregada(s).";
+      }catch(error){status.textContent=error.message;body.replaceChildren()}
+      finally{refresh.disabled=false;refresh.textContent="Atualizar"}
+    }
+    refresh.addEventListener("click",load);load();
+  })();
+  </script>`;
+  renderDashboard(res, content, "Logs de acesso");
+});
 
 app.get("/painel", requireAuth, requireRoleManagerOwner, (_req, res) => {
   const content = fs.readFileSync(require("path").join(__dirname, "painel.html"), "utf8");
