@@ -79,6 +79,10 @@ app.get('/api/me', (req, res) => {
     }
 });
 
+app.get('/dashboard', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+});
+
 app.get('/privacidade', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'privacidade.html'));
 });
