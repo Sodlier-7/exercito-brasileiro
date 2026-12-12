@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EB · Termos de Uso</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #131711;
+            --bg-panel: #1c2119;
+            --bg-card: #1c2119;
+            --text-light: #f2ebd9;
+            --text-muted: #9ca38f;
+            --accent-gold: #e3b854;
+            --btn-light: #f2ebd9;
+            --btn-dark: #2a3325;
+            --border-subtle: #333d2d;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 24px 48px;
+            border-bottom: 1px solid var(--border-subtle);
+            background-color: var(--bg-dark);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo-box {
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .logo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .header-title {
+            font-weight: 700;
+            font-size: 1.2rem;
+            letter-spacing: 0.5px;
+        }
+
+        .header-right {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        .main-container {
+            flex: 1;
+            padding: 64px 48px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .content-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 48px;
+            max-width: 800px;
+            width: 100%;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .content-card h1 {
+            font-family: 'Anton', sans-serif;
+            font-size: 3rem;
+            text-transform: uppercase;
+            color: var(--text-light);
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .last-updated {
+            color: var(--accent-gold);
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 32px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .content-card h2 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-light);
+            margin-top: 32px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: 8px;
+        }
+
+        .content-card p {
+            font-size: 1rem;
+            color: var(--text-muted);
+            line-height: 1.7;
+            margin-bottom: 16px;
+        }
+
+        .content-card ul {
+            margin-left: 24px;
+            margin-bottom: 16px;
+            color: var(--text-muted);
+            line-height: 1.7;
+        }
+
+        .content-card li {
+            margin-bottom: 8px;
+        }
+
+        .footer {
+            padding: 24px 48px;
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            gap: 32px;
+            background-color: var(--bg-dark);
+        }
+
+        .footer a {
+            color: var(--text-light);
+            text-decoration: none;
+            font-size: 0.95rem;
+            transition: color 0.2s;
+        }
+
+        .footer a:hover {
+            color: var(--accent-gold);
+        }
+
+        @media (max-width: 900px) {
+            .header {
+                padding: 20px 24px;
+            }
+            .header-right {
+                display: none;
+            }
+            .main-container {
+                padding: 32px 24px;
+            }
+            .content-card {
+                padding: 32px 24px;
+            }
+            .content-card h1 {
+                font-size: 2.2rem;
+            }
+            .footer {
+                padding: 24px;
+                justify-content: space-between;
+                gap: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="header">
+        <div class="header-left">
+            <div class="logo-box">
+                <img src="/logo.png" alt="Logo EB">
+            </div>
+            <span class="header-title">EB | Exército Brasileiro</span>
+        </div>
+        <div class="header-right">
+            /termos
+        </div>
+    </header>
+
+    <main class="main-container">
+        <div class="content-card">
+            <h1>Termos de Uso</h1>
+            <div class="last-updated">Última atualização: 12 de Dezembro de 2026</div>
+
+            <p>Bem-vindo ao portal do Exército Brasileiro no Roblox. Ao acessar e utilizar este site, você concorda com os termos e condições descritos abaixo. Se você não concorda com estes termos, por favor, não utilize o portal.</p>
+
+            <h2>1. Aceitação dos Termos</h2>
+            <p>Ao criar uma conta ou fazer login através das opções disponíveis (Roblox ou verificação por bio), você concorda em cumprir e estar vinculado a estes Termos de Uso, bem como à nossa Política de Privacidade.</p>
+
+            <h2>2. Requisitos de Elegibilidade</h2>
+            <p>Para utilizar o portal, você deve:</p>
+            <ul>
+                <li>Possuir uma conta ativa e legítima na plataforma Roblox.</li>
+                <li>Não estar banido ou suspenso de nossa comunidade no Roblox ou no Discord.</li>
+                <li>Fornecer informações precisas durante o processo de verificação.</li>
+            </ul>
+
+            <h2>3. Conduta do Usuário</h2>
+            <p>Ao utilizar o portal, você concorda em NÃO:</p>
+            <ul>
+                <li>Utilizar o site para qualquer finalidade ilegal ou não autorizada.</li>
+                <li>Tentar burlar sistemas de segurança, fazer engenharia reversa ou explorar vulnerabilidades.</li>
+                <li>Assediar, ameaçar ou intimidar outros membros da comunidade.</li>
+                <li>Compartilhar conteúdo impróprio, ofensivo ou que viole direitos de terceiros.</li>
+                <li>Fazer-se passar por outro membro, moderador ou administrador do grupo.</li>
+            </ul>
+
+            <h2>4. Contas e Segurança</h2>
+            <p>Você é responsável por manter a confidencialidade das suas informações de login. Nós nunca solicitaremos sua senha do Roblox. A verificação por bio é a única forma segura de vincular sua conta sem fornecer credenciais.</p>
+
+            <h2>5. Propriedade Intelectual</h2>
+            <p>Todo o conteúdo deste site, incluindo textos, gráficos, logotipos e design, é propriedade do grupo Exército Brasileiro ou de seus respectivos criadores, e está protegido por leis de direitos autorais.</p>
+
+            <h2>6. Moderação e Suspensão</h2>
+            <p>Reservamo-nos o direito de suspender ou banir qualquer usuário que viole estes Termos de Uso, sem aviso prévio. A administração tem a palavra final sobre todas as decisões relacionadas à conduta e ao acesso ao portal.</p>
+
+            <h2>7. Isenção de Responsabilidade</h2>
+            <p>O portal é fornecido "como está". Não garantimos que o site estará sempre disponível, livre de erros ou seguro. Não somos responsáveis por quaisquer danos decorrentes do uso ou da impossibilidade de uso do portal.</p>
+
+            <h2>8. Alterações nos Termos</h2>
+            <p>Podemos modificar estes Termos de Uso a qualquer momento. As alterações entram em vigor imediatamente após a publicação nesta página. O uso contínuo do site após as alterações constitui aceitação dos novos termos.</p>
+
+            <h2>9. Contato</h2>
+            <p>Para dúvidas sobre estes Termos de Uso, entre em contato com a administração através do nosso servidor no Discord.</p>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="/inicio">Início</a>
+        <a href="/privacidade">Privacidade</a>
+    </footer>
+
+</body>
+</html>
