@@ -1,1 +1,426 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EB · Início</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #131711;
+            --bg-sidebar: #1c2119;
+            --bg-card: #1c2119;
+            --bg-card-inner: #222a1e;
+            --text-light: #f2ebd9;
+            --text-muted: #9ca38f;
+            --accent-gold: #e3b854;
+            --accent-gold-hover: #d4a642;
+            --btn-dark: #2a3325;
+            --border-subtle: #333d2d;
+        }
 
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid var(--border-subtle);
+            display: flex;
+            flex-direction: column;
+            padding: 24px 0;
+            transition: transform 0.3s ease;
+            z-index: 100;
+        }
+
+        .sidebar-text {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            padding: 0 24px;
+            margin-bottom: 12px;
+        }
+
+        .nav-item {
+            display: block;
+            padding: 12px 24px;
+            color: var(--text-light);
+            text-decoration: none;
+            font-size: 1rem;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+
+        .nav-item:hover {
+            background-color: rgba(227, 184, 84, 0.05);
+        }
+
+        .nav-item.active {
+            color: var(--accent-gold);
+            background-color: rgba(227, 184, 84, 0.1);
+            border-left-color: var(--accent-gold);
+            font-weight: 600;
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 32px;
+            border-bottom: 1px solid var(--border-subtle);
+            background-color: var(--bg-dark);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .menu-toggle {
+            background: none;
+            border: none;
+            color: var(--text-light);
+            font-size: 1.5rem;
+            cursor: pointer;
+            display: none;
+        }
+
+        .logo-box {
+            width: 40px;
+            height: 40px;
+            background-color: #fff;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .logo-box img {
+            width: 90%;
+            height: 90%;
+            object-fit: contain;
+        }
+
+        .header-title {
+            font-weight: 700;
+            font-size: 1.2rem;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .user-avatar-sm {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background-color: var(--accent-gold);
+            color: var(--bg-dark);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1rem;
+        }
+
+        .user-name-sm {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+        }
+
+        .user-name-sm span {
+            color: var(--text-light);
+            font-weight: 600;
+        }
+
+        .btn-logout {
+            background-color: var(--btn-dark);
+            color: var(--text-light);
+            border: 1px solid var(--border-subtle);
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-logout:hover {
+            background-color: #353f2f;
+        }
+
+        /* Dashboard Body */
+        .dashboard-body {
+            padding: 40px 48px;
+            flex: 1;
+        }
+
+        .welcome-text {
+            color: var(--accent-gold);
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .page-title {
+            font-family: 'Anton', sans-serif;
+            font-size: 3.5rem;
+            text-transform: uppercase;
+            color: var(--text-light);
+            margin-bottom: 32px;
+            line-height: 1;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 32px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .profile-card {
+            align-items: center;
+            text-align: center;
+        }
+
+        .avatar-large {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            border: 3px solid var(--accent-gold);
+            background-color: var(--bg-card);
+            color: var(--accent-gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+
+        .label-small {
+            color: var(--accent-gold);
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .nickname {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--text-light);
+            margin-bottom: 24px;
+        }
+
+        .divider {
+            width: 60%;
+            height: 1px;
+            background-color: var(--border-subtle);
+            margin: 0 auto 24px auto;
+        }
+
+        .id-value {
+            font-size: 1.2rem;
+            font-weight: 400;
+            color: var(--text-light);
+            letter-spacing: 1px;
+        }
+
+        .rank-card {
+            justify-content: flex-start;
+        }
+
+        .rank-inner {
+            background-color: var(--bg-card-inner);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            margin-top: 12px;
+        }
+
+        .rank-text {
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: 1rem;
+        }
+
+        /* Mobile */
+        @media (max-width: 900px) {
+            .sidebar {
+                position: fixed;
+                top: 0;
+                left: 0;
+                height: 100vh;
+                transform: translateX(-100%);
+            }
+
+            .sidebar.active {
+                transform: translateX(0);
+            }
+
+            .menu-toggle {
+                display: block;
+            }
+
+            .header {
+                padding: 16px 24px;
+            }
+
+            .user-name-sm {
+                display: none;
+            }
+
+            .dashboard-body {
+                padding: 32px 24px;
+            }
+
+            .page-title {
+                font-size: 2.5rem;
+            }
+
+            .grid-container {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-text">Entrada</div>
+        <a href="#" class="nav-item active">Início</a>
+        <a href="#" class="nav-item">Comunicados</a>
+        <a href="#" class="nav-item">Configurações</a>
+    </aside>
+
+    <div class="main-content">
+        <header class="header">
+            <div class="header-left">
+                <button class="menu-toggle" onclick="toggleMenu()">☰</button>
+                <div class="logo-box">
+                    <img src="/logo.png" alt="Logo EB">
+                </div>
+                <span class="header-title">Início</span>
+            </div>
+            
+            <div class="header-right">
+                <div class="user-info">
+                    <div class="user-avatar-sm" id="avatar-initials">NJ</div>
+                    <span class="user-name-sm">Olá, <span id="header-name">Carregando</span></span>
+                </div>
+                <button class="btn-logout" onclick="window.location.href='/auth/logout'">Sair</button>
+            </div>
+        </header>
+
+        <main class="dashboard-body">
+            <div class="welcome-text">Bem-vindo de volta</div>
+            <h1 class="page-title">Seu perfil</h1>
+
+            <div class="grid-container">
+                
+                <div class="card profile-card">
+                    <div class="avatar-large" id="main-initials">NJ</div>
+                    <div class="label-small">Nick</div>
+                    <div class="nickname" id="main-name">Carregando...</div>
+                    
+                    <div class="divider"></div>
+                    
+                    <div class="label-small">ID do Roblox</div>
+                    <div class="id-value" id="main-id">0000000000</div>
+                </div>
+
+                <div class="card rank-card">
+                    <div class="label-small">Patente</div>
+                    <div class="rank-inner">
+                        <span class="rank-text">Patente a ser configurada</span>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        function toggleMenu() {
+            document.getElementById('sidebar').classList.toggle('active');
+        }
+
+        async function carregarPerfil() {
+            try {
+                const response = await fetch('/api/me');
+                
+                if (!response.ok) {
+                    throw new Error('Não autenticado');
+                }
+
+                const user = await response.json();
+                
+                const name = user.name || 'Jogador';
+                const id = user.id || '0000000000';
+                
+                // Pega as duas primeiras letras do nick para o avatar
+                const initials = name.substring(0, 2).toUpperCase();
+
+                document.getElementById('header-name').textContent = name;
+                document.getElementById('main-name').textContent = name;
+                document.getElementById('main-id').textContent = id;
+                
+                document.getElementById('avatar-initials').textContent = initials;
+                document.getElementById('main-initials').textContent = initials;
+
+            } catch (error) {
+                window.location.href = '/';
+            }
+        }
+
+        carregarPerfil();
+    </script>
+
+</body>
+</html>
