@@ -79,11 +79,12 @@ app.get('/api/me', (req, res) => {
     }
 });
 
-app.get('/:page', (req, res) => {
-    const page = req.params.page;
-    res.sendFile(path.join(__dirname, 'public', `${page}.html`), (err) => {
-        if (err) res.status(404).send('Página não encontrada');
-    });
+app.get('/privacidade', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'privacidade.html'));
+});
+
+app.get('/termos', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'termos.html'));
 });
 
 app.listen(PORT, () => {
