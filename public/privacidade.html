@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EB · Política de Privacidade</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #131711;
+            --bg-panel: #1c2119;
+            --bg-card: #1c2119;
+            --text-light: #f2ebd9;
+            --text-muted: #9ca38f;
+            --accent-gold: #e3b854;
+            --btn-light: #f2ebd9;
+            --btn-dark: #2a3325;
+            --border-subtle: #333d2d;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 24px 48px;
+            border-bottom: 1px solid var(--border-subtle);
+            background-color: var(--bg-dark);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo-box {
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .logo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .header-title {
+            font-weight: 700;
+            font-size: 1.2rem;
+            letter-spacing: 0.5px;
+        }
+
+        .header-right {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        .main-container {
+            flex: 1;
+            padding: 64px 48px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .content-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 48px;
+            max-width: 800px;
+            width: 100%;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .content-card h1 {
+            font-family: 'Anton', sans-serif;
+            font-size: 3rem;
+            text-transform: uppercase;
+            color: var(--text-light);
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .last-updated {
+            color: var(--accent-gold);
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 32px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .content-card h2 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-light);
+            margin-top: 32px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: 8px;
+        }
+
+        .content-card p {
+            font-size: 1rem;
+            color: var(--text-muted);
+            line-height: 1.7;
+            margin-bottom: 16px;
+        }
+
+        .content-card ul {
+            margin-left: 24px;
+            margin-bottom: 16px;
+            color: var(--text-muted);
+            line-height: 1.7;
+        }
+
+        .content-card li {
+            margin-bottom: 8px;
+        }
+
+        .footer {
+            padding: 24px 48px;
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            gap: 32px;
+            background-color: var(--bg-dark);
+        }
+
+        .footer a {
+            color: var(--text-light);
+            text-decoration: none;
+            font-size: 0.95rem;
+            transition: color 0.2s;
+        }
+
+        .footer a:hover {
+            color: var(--accent-gold);
+        }
+
+        @media (max-width: 900px) {
+            .header {
+                padding: 20px 24px;
+            }
+            .header-right {
+                display: none;
+            }
+            .main-container {
+                padding: 32px 24px;
+            }
+            .content-card {
+                padding: 32px 24px;
+            }
+            .content-card h1 {
+                font-size: 2.2rem;
+            }
+            .footer {
+                padding: 24px;
+                justify-content: space-between;
+                gap: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="header">
+        <div class="header-left">
+            <div class="logo-box">
+                <img src="/logo.png" alt="Logo EB">
+            </div>
+            <span class="header-title">EB | Exército Brasileiro</span>
+        </div>
+        <div class="header-right">
+            /privacidade
+        </div>
+    </header>
+
+    <main class="main-container">
+        <div class="content-card">
+            <h1>Política de Privacidade</h1>
+            <div class="last-updated">Última atualização: 12 de Dezembro de 2026</div>
+
+            <p>Esta Política de Privacidade descreve como o portal do Exército Brasileiro no Roblox coleta, usa e protege as informações dos usuários ao acessar o site.</p>
+
+            <h2>1. Informações que Coletamos</h2>
+            <p>Nós coletamos apenas as informações necessárias para permitir o acesso e a participação na comunidade:</p>
+            <ul>
+                <li><strong>Dados de Login Roblox:</strong> Ao escolher "Entrar com Roblox", coletamos seu ID de usuário e nome de exibição público para autenticação.</li>
+                <li><strong>Dados de Verificação por Bio:</strong> Ao usar a opção de bio, coletamos seu nome de usuário e o código gerado para confirmar a posse da conta.</li>
+                <li><strong>Dados de Uso:</strong> Informações básicas de navegação, como páginas acessadas e data/hora de acesso, para segurança e melhoria do site.</li>
+            </ul>
+
+            <h2>2. Como Usamos Suas Informações</h2>
+            <p>As informações coletadas são utilizadas exclusivamente para:</p>
+            <ul>
+                <li>Autenticar sua identidade e permitir o acesso à área de membros.</li>
+                <li>Gerenciar sua conta e vincular seu perfil do Roblox ao nosso sistema.</li>
+                <li>Manter a segurança e a integridade do portal e da comunidade.</li>
+                <li>Entrar em contato para fins administrativos relacionados ao grupo.</li>
+            </ul>
+
+            <h2>3. Compartilhamento de Dados</h2>
+            <p>Nós não vendemos, alugamos ou compartilhamos suas informações pessoais com terceiros para fins de marketing. Seus dados podem ser compartilhados apenas se necessário para cumprir obrigações legais ou proteger os direitos do grupo.</p>
+
+            <h2>4. Segurança dos Dados</h2>
+            <p>Tomamos medidas de segurança razoáveis para proteger suas informações contra acesso não autorizado, alteração ou destruição. No entanto, nenhum sistema é 100% seguro, e recomendamos que você nunca compartilhe sua senha do Roblox com ninguém.</p>
+
+            <h2>5. Seus Direitos</h2>
+            <p>Você tem o direito de solicitar a exclusão dos seus dados a qualquer momento. Para isso, basta entrar em contato conosco através do nosso servidor do Discord.</p>
+
+            <h2>6. Alterações nesta Política</h2>
+            <p>Podemos atualizar esta política periodicamente. Recomendamos que você revise esta página regularmente para se manter informado sobre como protegemos seus dados.</p>
+
+            <h2>7. Contato</h2>
+            <p>Se você tiver dúvidas sobre esta Política de Privacidade ou sobre como seus dados são tratados, entre em contato com nossa equipe de administração no Discord.</p>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="/inicio">Início</a>
+        <a href="/termos">Termos</a>
+    </footer>
+
+</body>
+</html>
