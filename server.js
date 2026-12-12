@@ -19,10 +19,6 @@ app.use(session({
     cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
 }));
 
-app.get('/', (req, res) => {
-    res.redirect('/inicio');
-});
-
 app.get('/auth/roblox', (req, res) => {
     const authUrl = `https://apis.roblox.com/oauth/v1/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=openid%20profile&response_type=code&prompt=select_account%20consent`;
     res.redirect(authUrl);
@@ -32,7 +28,7 @@ app.get('/auth/roblox/callback', async (req, res) => {
     const { code } = req.query;
     
     if (!code) {
-        return res.redirect('/inicio?erro=acesso_negado');
+        return res.redirect('/?erro=acesso_negado');
     }
 
     try {
@@ -66,13 +62,21 @@ app.get('/auth/roblox/callback', async (req, res) => {
         res.redirect('/dashboard');
     } catch (error) {
         console.error('Erro no OAuth:', error.response ? error.response.data : error.message);
-        res.redirect('/inicio?erro=falha_login');
+        res.redirect('/?erro=falha_login');
     }
 });
 
 app.get('/auth/logout', (req, res) => {
     req.session.destroy();
-    res.redirect('/inicio');
+    res.redirect('/');
+});
+
+app.get('/api/me', (req, res) => {
+    if (req.session && req.session.user) {
+        res.json(req.session.user);
+    } else {
+        res.status(401).json({ error: 'Não autenticado' });
+    }
 });
 
 app.get('/:page', (req, res) => {
