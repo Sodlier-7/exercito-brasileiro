@@ -9,6 +9,13 @@ app.get('/', (req, res) => {
     res.redirect('/inicio');
 });
 
+app.get('/:page', (req, res) => {
+    const page = req.params.page;
+    res.sendFile(path.join(__dirname, 'public', `${page}.html`), (err) => {
+        if (err) res.status(404).send('Página não encontrada');
+    });
+});
+
 app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`);
 });
