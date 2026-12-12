@@ -24,7 +24,7 @@ app.get('/', (req, res) => {
 });
 
 app.get('/auth/roblox', (req, res) => {
-    const authUrl = `https://apis.roblox.com/oauth/v1/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=openid%20profile&response_type=code&prompt=select_account`;
+    const authUrl = `https://apis.roblox.com/oauth/v1/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=openid%20profile&response_type=code&prompt=consent`;
     res.redirect(authUrl);
 });
 
