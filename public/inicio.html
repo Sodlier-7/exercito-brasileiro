@@ -4,18 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EB · Portal de Acesso</title>
-    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg: #12161a;
-            --panel: #1a2026;
-            --border: #2a323b;
-            --text: #e6edf3;
-            --text-muted: #8b949e;
-            --accent: #3b82f6;
-            --accent-hover: #2563eb;
-            --danger: #ef4444;
-            --success: #22c55e;
+            --bg-dark: #131711;
+            --bg-panel: #1c2119;
+            --bg-card: #1c2119;
+            --text-light: #f2ebd9;
+            --text-muted: #9ca38f;
+            --accent-gold: #e3b854;
+            --btn-light: #f2ebd9;
+            --btn-light-hover: #e0d8c3;
+            --btn-dark: #2a3325;
+            --btn-dark-hover: #353f2f;
+            --border-subtle: #333d2d;
         }
 
         * {
@@ -26,264 +30,269 @@
 
         body {
             font-family: 'Inter', sans-serif;
-            background-color: var(--bg);
-            color: var(--text);
-            display: flex;
-            justify-content: center;
-            align-items: center;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
             min-height: 100vh;
-            background-image: 
-                radial-gradient(circle at 15% 50%, rgba(59, 130, 246, 0.08), transparent 25%),
-                radial-gradient(circle at 85% 30%, rgba(34, 197, 94, 0.05), transparent 25%);
-        }
-
-        .login-container {
-            width: 100%;
-            max-width: 440px;
-            padding: 20px;
+            display: flex;
+            flex-direction: column;
         }
 
         .header {
-            text-align: center;
-            margin-bottom: 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 24px 48px;
+            border-bottom: 1px solid var(--border-subtle);
+            background-color: var(--bg-dark);
+            z-index: 10;
         }
 
-        .header h1 {
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 2.2rem;
-            font-weight: 700;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            color: var(--text);
-            margin-bottom: 8px;
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
         }
 
-        .header p {
-            font-size: 0.85rem;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 2px;
-        }
-
-        .card {
-            background-color: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 32px;
-            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
-        }
-
-        .card h2 {
-            font-size: 1.1rem;
-            font-weight: 600;
-            margin-bottom: 24px;
-            text-align: center;
-            color: var(--text);
-        }
-
-        .btn-roblox {
+        .logo-box {
+            width: 44px;
+            height: 44px;
+            background-color: #fff;
+            border-radius: 8px;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 12px;
+            overflow: hidden;
+        }
+
+        .logo-box img {
             width: 100%;
-            padding: 14px;
-            background-color: var(--text);
-            color: var(--bg);
-            border: none;
-            border-radius: 8px;
-            font-size: 1rem;
-            font-weight: 600;
-            font-family: 'Inter', sans-serif;
-            cursor: pointer;
-            transition: all 0.2s ease;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .header-title {
+            font-weight: 700;
+            font-size: 1.2rem;
+            letter-spacing: 0.5px;
+        }
+
+        .header-right {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            flex-direction: row;
+        }
+
+        .left-content {
+            flex: 1;
+            padding: 80px 64px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            max-width: 50%;
+        }
+
+        .eyebrow {
+            color: var(--accent-gold);
+            font-weight: 700;
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
             margin-bottom: 16px;
         }
 
-        .btn-roblox:hover {
-            background-color: #d1d5db;
+        .hero-title {
+            font-family: 'Anton', sans-serif;
+            font-size: 6.5rem;
+            line-height: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-light);
+            margin-bottom: 24px;
+        }
+
+        .hero-subtitle {
+            font-size: 1.2rem;
+            color: var(--text-muted);
+            max-width: 480px;
+            line-height: 1.5;
+        }
+
+        .right-content {
+            flex: 1;
+            background-color: var(--bg-panel);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 48px;
+        }
+
+        .login-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 40px;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .login-card h2 {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 24px;
+            color: var(--text-light);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 16px;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 700;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s ease;
+            margin-bottom: 12px;
+            text-align: center;
+        }
+
+        .btn-primary {
+            background-color: var(--btn-light);
+            color: var(--bg-dark);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--btn-light-hover);
             transform: translateY(-1px);
         }
 
-        .btn-roblox svg {
-            width: 20px;
-            height: 20px;
+        .btn-secondary {
+            background-color: var(--btn-dark);
+            color: var(--text-light);
+            border: 1px solid var(--border-subtle);
+            margin-bottom: 0;
         }
 
-        .divider {
-            display: flex;
-            align-items: center;
-            text-align: center;
-            margin: 24px 0;
-            color: var(--text-muted);
-            font-size: 0.8rem;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        .divider::before, .divider::after {
-            content: '';
-            flex: 1;
-            border-bottom: 1px solid var(--border);
-        }
-
-        .divider::before { margin-right: 16px; }
-        .divider::after { margin-left: 16px; }
-
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        .form-group label {
-            display: block;
-            font-size: 0.85rem;
-            color: var(--text-muted);
-            margin-bottom: 8px;
-        }
-
-        .form-group input {
-            width: 100%;
-            padding: 12px 16px;
-            background-color: var(--bg);
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            color: var(--text);
-            font-family: 'Inter', sans-serif;
-            font-size: 0.95rem;
-            transition: border-color 0.2s;
-        }
-
-        .form-group input:focus {
-            outline: none;
-            border-color: var(--accent);
-        }
-
-        .btn-submit {
-            width: 100%;
-            padding: 14px;
-            background-color: var(--accent);
-            color: #fff;
-            border: none;
-            border-radius: 8px;
-            font-size: 1rem;
-            font-weight: 600;
-            font-family: 'Inter', sans-serif;
-            cursor: pointer;
-            transition: background-color 0.2s;
-        }
-
-        .btn-submit:hover {
-            background-color: var(--accent-hover);
+        .btn-secondary:hover {
+            background-color: var(--btn-dark-hover);
         }
 
         .footer {
-            margin-top: 24px;
-            text-align: center;
-            font-size: 0.85rem;
+            padding: 24px 48px;
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            gap: 32px;
+            background-color: var(--bg-dark);
         }
 
         .footer a {
-            color: var(--text-muted);
+            color: var(--text-light);
             text-decoration: none;
+            font-size: 0.95rem;
             transition: color 0.2s;
         }
 
         .footer a:hover {
-            color: var(--text);
+            color: var(--accent-gold);
         }
 
-        .alert {
-            padding: 12px;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            margin-bottom: 20px;
-            display: none;
-            text-align: center;
-        }
+        @media (max-width: 900px) {
+            .header {
+                padding: 20px 24px;
+            }
 
-        .alert.error {
-            background-color: rgba(239, 68, 68, 0.1);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            color: var(--danger);
-        }
+            .header-right {
+                display: none;
+            }
 
-        .alert.success {
-            background-color: rgba(34, 197, 94, 0.1);
-            border: 1px solid rgba(34, 197, 94, 0.3);
-            color: var(--success);
+            .main-container {
+                flex-direction: column;
+            }
+
+            .left-content {
+                max-width: 100%;
+                padding: 48px 24px 32px;
+            }
+
+            .hero-title {
+                font-size: 4.5rem;
+            }
+
+            .hero-subtitle {
+                font-size: 1.1rem;
+            }
+
+            .right-content {
+                padding: 0 24px 48px;
+                background-color: transparent;
+            }
+
+            .login-card {
+                padding: 24px;
+                border: none;
+                box-shadow: none;
+                background-color: var(--bg-card);
+            }
+
+            .footer {
+                padding: 24px;
+                justify-content: space-between;
+                gap: 0;
+            }
         }
     </style>
 </head>
 <body>
 
-    <div class="login-container">
-        <div class="header">
-            <h1>Quartel Geral</h1>
-            <p>Exército Brasileiro · Roblox</p>
-        </div>
-
-        <div class="card">
-            <h2>Portal de Acesso</h2>
-            
-            <div id="alert-box" class="alert"></div>
-
-            <button class="btn-roblox" onclick="loginRoblox()">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                </svg>
-                Entrar com Roblox
-            </button>
-
-            <div class="divider">Ou verifique pela bio</div>
-
-            <div class="form-group">
-                <label for="roblox-nick">Nick do Roblox</label>
-                <input type="text" id="roblox-nick" placeholder="Digite seu nome de usuário">
+    <header class="header">
+        <div class="header-left">
+            <div class="logo-box">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Coat_of_arms_of_Brazil.svg/1200px-Coat_of_arms_of_Brazil.svg.png" alt="Logo EB">
             </div>
-            
-            <div class="form-group">
-                <label for="codigo-bio">Código de Verificação</label>
-                <input type="text" id="codigo-bio" placeholder="Ex: EB-8492">
+            <span class="header-title">EB | Exército Brasileiro</span>
+        </div>
+        <div class="header-right">
+            /inicio
+        </div>
+    </header>
+
+    <main class="main-container">
+        <div class="left-content">
+            <div class="eyebrow">Área de Acesso</div>
+            <h1 class="hero-title">Exército<br>Brasileiro</h1>
+            <p class="hero-subtitle">Escolha como deseja entrar e continue de onde parou.</p>
+        </div>
+
+        <div class="right-content">
+            <div class="login-card">
+                <h2>Como deseja entrar?</h2>
+                <button class="btn btn-primary" onclick="entrarRoblox()">Entrar com Roblox</button>
+                <button class="btn btn-secondary" onclick="entrarBio()">Entrar com bio</button>
             </div>
-
-            <button class="btn-submit" onclick="verificarBio()">Verificar</button>
         </div>
+    </main>
 
-        <div class="footer">
-            <a href="#">← Voltar ao portal principal</a>
-        </div>
-    </div>
+    <footer class="footer">
+        <a href="#">Discord</a>
+        <a href="#">Privacidade</a>
+        <a href="#">Termos</a>
+    </footer>
 
     <script>
-        function mostrarAlerta(tipo, mensagem) {
-            const box = document.getElementById('alert-box');
-            box.className = `alert ${tipo}`;
-            box.textContent = mensagem;
-            box.style.display = 'block';
-            
-            setTimeout(() => {
-                box.style.display = 'none';
-            }, 4000);
+        function entrarRoblox() {
+            alert('Redirecionando para o login do Roblox...');
         }
 
-        function loginRoblox() {
-            mostrarAlerta('success', 'Redirecionando para autenticação Roblox...');
-            setTimeout(() => {
-                window.location.href = '/auth/roblox';
-            }, 1000);
-        }
-
-        function verificarBio() {
-            const nick = document.getElementById('roblox-nick').value.trim();
-            const codigo = document.getElementById('codigo-bio').value.trim();
-
-            if (!nick || !codigo) {
-                mostrarAlerta('error', 'Preencha todos os campos.');
-                return;
-            }
-
-            mostrarAlerta('success', 'Verificando dados...');
+        function entrarBio() {
+            alert('Abrindo verificação por bio...');
         }
     </script>
+
 </body>
 </html>
