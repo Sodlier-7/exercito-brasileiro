@@ -9,9 +9,8 @@ const PORT = process.env.PORT || 3000;
 const CLIENT_ID = process.env.ROBLOX_CLIENT_ID;
 const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET;
 const REDIRECT_URI = 'https://ebdobiel.onrender.com/auth/roblox/callback';
-const GROUP_ID = '149780285'; 
-
-app.use(express.static(path.join(__dirname, 'public')));
+const GROUP_ID = '149780285';
+const IS_MAINTENANCE = process.env.MANUTENCAO === 'true';
 
 app.use(session({
     secret: process.env.SESSION_SECRET || 'chave-super-secreta-troque-isso',
@@ -19,6 +18,15 @@ app.use(session({
     saveUninitialized: false,
     cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
 }));
+
+app.use((req, res, next) => {
+    if (IS_MAINTENANCE && req.path !== '/manutencao' && !req.path.startsWith('/logo.png')) {
+        return res.redirect('/manutencao');
+    }
+    next();
+});
+
+app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/auth/roblox', (req, res) => {
     req.session.oauthState = Math.random().toString(36).substring(2, 15);
@@ -59,7 +67,6 @@ app.get('/auth/roblox/callback', async (req, res) => {
 
         res.redirect('/dashboard');
     } catch (error) {
-        console.error('Erro no OAuth:', error.response ? error.response.data : error.message);
         res.redirect('/?erro=falha_login');
     }
 });
@@ -79,16 +86,10 @@ app.get('/api/me', async (req, res) => {
                 user.avatarUrl = thumbRes.data.data[0].imageUrl;
             }
 
-            // Busca a patente (role) no grupo
             const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`);
             const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
-            if (groupInfo) {
-                user.rank = groupInfo.role.name;
-            } else {
-                user.rank = 'Sem patente';
-            }
+            user.rank = groupInfo ? groupInfo.role.name : 'Sem patente';
         } catch (err) {
-            console.error('Erro ao buscar dados do Roblox:', err.message);
             user.avatarUrl = null;
             user.rank = 'Erro ao carregar';
         }
@@ -97,6 +98,10 @@ app.get('/api/me', async (req, res) => {
     } else {
         res.status(401).json({ error: 'Não autenticado' });
     }
+});
+
+app.get('/manutencao', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'manutencao.html'));
 });
 
 app.get('/dashboard', (req, res) => {
