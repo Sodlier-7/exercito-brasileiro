@@ -20,9 +20,16 @@ app.use(session({
 }));
 
 app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+
     if (IS_MAINTENANCE && req.path !== '/manutencao' && !req.path.startsWith('/logo.png')) {
         return res.redirect('/manutencao');
     }
+    
+    if (!IS_MAINTENANCE && req.path === '/manutencao') {
+        return res.redirect('/');
+    }
+
     next();
 });
 
