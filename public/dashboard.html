@@ -21,11 +21,7 @@
             --border-subtle: #333d2d;
         }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
             font-family: 'Inter', sans-serif;
@@ -35,6 +31,7 @@
             display: flex;
         }
 
+        /* Sidebar */
         .sidebar {
             width: 260px;
             background-color: var(--bg-sidebar);
@@ -44,28 +41,33 @@
             padding: 24px 0;
             transition: transform 0.3s ease;
             z-index: 100;
+            overflow-y: auto;
         }
+
+        .sidebar-section { margin-bottom: 24px; }
 
         .sidebar-text {
             color: var(--text-muted);
-            font-size: 0.85rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
             padding: 0 24px;
-            margin-bottom: 12px;
+            margin-bottom: 8px;
         }
 
         .nav-item {
             display: block;
-            padding: 12px 24px;
+            padding: 10px 24px;
             color: var(--text-light);
             text-decoration: none;
-            font-size: 1rem;
+            font-size: 0.95rem;
             transition: all 0.2s;
             border-left: 3px solid transparent;
+            cursor: pointer;
         }
 
-        .nav-item:hover {
-            background-color: rgba(227, 184, 84, 0.05);
-        }
+        .nav-item:hover { background-color: rgba(227, 184, 84, 0.05); }
 
         .nav-item.active {
             color: var(--accent-gold);
@@ -74,10 +76,13 @@
             font-weight: 600;
         }
 
+        /* Main Content */
         .main-content {
             flex: 1;
             display: flex;
             flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
         }
 
         .header {
@@ -89,270 +94,160 @@
             background-color: var(--bg-dark);
         }
 
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .menu-toggle {
-            background: none;
-            border: none;
-            color: var(--text-light);
-            font-size: 1.5rem;
-            cursor: pointer;
-            display: none;
-        }
-
-        .logo-box {
-            width: 40px;
-            height: 40px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-        }
-
-        .logo-box img {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
-
-        .header-title {
-            font-weight: 700;
-            font-size: 1.2rem;
-        }
-
-        .header-right {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .user-info {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
+        .header-left { display: flex; align-items: center; gap: 16px; }
+        .menu-toggle { background: none; border: none; color: var(--text-light); font-size: 1.5rem; cursor: pointer; display: none; }
+        .logo-box { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .logo-box img { width: 100%; height: 100%; object-fit: contain; }
+        .header-title { font-weight: 700; font-size: 1.2rem; }
+        .header-right { display: flex; align-items: center; gap: 16px; }
+        .user-info { display: flex; align-items: center; gap: 12px; }
+        
         .user-avatar-sm {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background-color: var(--accent-gold);
-            color: var(--bg-dark);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 1rem;
-            overflow: hidden;
+            width: 36px; height: 36px; border-radius: 50%;
+            background-color: var(--accent-gold); color: var(--bg-dark);
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 1rem; overflow: hidden;
         }
-
-        .user-avatar-sm img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .user-name-sm {
-            font-size: 0.95rem;
-            color: var(--text-muted);
-        }
-
-        .user-name-sm span {
-            color: var(--text-light);
-            font-weight: 600;
-        }
+        .user-avatar-sm img { width: 100%; height: 100%; object-fit: cover; }
+        .user-name-sm { font-size: 0.95rem; color: var(--text-muted); }
+        .user-name-sm span { color: var(--text-light); font-weight: 600; }
 
         .btn-logout {
-            background-color: var(--btn-dark);
-            color: var(--text-light);
-            border: 1px solid var(--border-subtle);
-            padding: 8px 20px;
-            border-radius: 20px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
+            background-color: var(--btn-dark); color: var(--text-light);
+            border: 1px solid var(--border-subtle); padding: 8px 20px;
+            border-radius: 20px; font-size: 0.9rem; font-weight: 600;
+            cursor: pointer; transition: all 0.2s;
         }
+        .btn-logout:hover { background-color: #353f2f; }
 
-        .btn-logout:hover {
-            background-color: #353f2f;
-        }
+        /* Dashboard Body */
+        .dashboard-body { padding: 40px 48px; flex: 1; overflow-y: auto; }
 
-        .dashboard-body {
-            padding: 40px 48px;
-            flex: 1;
+        .page-section { display: none; animation: fadeIn 0.3s ease; }
+        .page-section.active { display: block; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
         .welcome-text {
-            color: var(--accent-gold);
-            font-weight: 700;
-            font-size: 0.85rem;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 8px;
+            color: var(--accent-gold); font-weight: 700; font-size: 0.85rem;
+            letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px;
         }
 
         .page-title {
-            font-family: 'Anton', sans-serif;
-            font-size: 3.5rem;
-            text-transform: uppercase;
-            color: var(--text-light);
-            margin-bottom: 32px;
-            line-height: 1;
+            font-family: 'Anton', sans-serif; font-size: 3.5rem;
+            text-transform: uppercase; color: var(--text-light);
+            margin-bottom: 32px; line-height: 1;
         }
 
-        .grid-container {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
-        }
+        .grid-container { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 
         .card {
-            background-color: var(--bg-card);
-            border: 1px solid var(--border-subtle);
-            border-radius: 16px;
-            padding: 32px;
-            display: flex;
-            flex-direction: column;
+            background-color: var(--bg-card); border: 1px solid var(--border-subtle);
+            border-radius: 16px; padding: 32px; display: flex; flex-direction: column;
         }
 
-        .profile-card {
-            align-items: center;
-            text-align: center;
-        }
-
+        /* Perfil */
+        .profile-card { align-items: center; text-align: center; }
         .avatar-large {
-            width: 100px;
-            height: 100px;
-            border-radius: 50%;
-            border: 3px solid var(--accent-gold);
-            background-color: var(--bg-card);
-            color: var(--accent-gold);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin-bottom: 20px;
-            overflow: hidden;
+            width: 100px; height: 100px; border-radius: 50%;
+            border: 3px solid var(--accent-gold); background-color: var(--bg-card);
+            color: var(--accent-gold); display: flex; align-items: center;
+            justify-content: center; font-size: 2.5rem; font-weight: 700;
+            margin-bottom: 20px; overflow: hidden;
         }
-
-        .avatar-large img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
+        .avatar-large img { width: 100%; height: 100%; object-fit: cover; }
 
         .label-small {
-            color: var(--accent-gold);
-            font-size: 0.75rem;
-            font-weight: 700;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            margin-bottom: 8px;
+            color: var(--accent-gold); font-size: 0.75rem; font-weight: 700;
+            letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;
         }
 
-        .nickname {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: var(--text-light);
-            margin-bottom: 24px;
-        }
-
-        .divider {
-            width: 60%;
-            height: 1px;
-            background-color: var(--border-subtle);
-            margin: 0 auto 24px auto;
-        }
-
-        .id-value {
-            font-size: 1.2rem;
-            font-weight: 400;
-            color: var(--text-light);
-            letter-spacing: 1px;
-            margin-bottom: 24px;
-        }
-
-        .rank-value-display {
-            font-size: 1.1rem;
-            font-weight: 600;
-            color: var(--accent-gold);
-        }
-
-        .rank-card {
-            justify-content: flex-start;
-        }
-
+        .nickname { font-size: 1.5rem; font-weight: 700; color: var(--text-light); margin-bottom: 24px; }
+        .divider { width: 60%; height: 1px; background-color: var(--border-subtle); margin: 0 auto 24px auto; }
+        .id-value { font-size: 1.2rem; font-weight: 400; color: var(--text-light); letter-spacing: 1px; margin-bottom: 24px; }
+        .rank-value-display { font-size: 1.1rem; font-weight: 600; color: var(--accent-gold); }
         .rank-inner {
-            background-color: var(--bg-card-inner);
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            flex: 1;
-            display: flex;
+            background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle);
+            border-radius: 12px; flex: 1; display: flex; align-items: center;
+            justify-content: center; padding: 40px; margin-top: 12px;
+        }
+        .rank-text { color: var(--text-light); font-weight: 700; font-size: 1.5rem; text-align: center; }
+
+        /* Formulários */
+        .form-group { margin-bottom: 20px; }
+        .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
+        
+        .form-input, .form-select {
+            width: 100%; padding: 12px 16px; border-radius: 8px;
+            background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle);
+            color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem;
+            transition: border-color 0.2s;
+        }
+        
+        .form-input:focus, .form-select:focus {
+            outline: none; border-color: var(--accent-gold);
+        }
+        
+        .btn-submit {
+            background-color: var(--accent-gold); color: var(--bg-dark);
+            border: none; padding: 14px 32px; border-radius: 8px;
+            font-size: 1rem; font-weight: 700; cursor: pointer;
+            transition: all 0.2s; margin-top: 12px;
+        }
+        
+        .btn-submit:hover { background-color: var(--accent-gold-hover); transform: translateY(-2px); }
+        
+        /* Lista de Hierarquia */
+        .hierarchy-list {
+            display: flex; flex-direction: column; gap: 12px; margin-top: 24px;
+        }
+        
+        .hierarchy-item {
+            background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle);
+            border-radius: 8px; padding: 16px 24px; display: flex; justify-content: space-between;
             align-items: center;
-            justify-content: center;
-            padding: 40px;
-            margin-top: 12px;
         }
 
-        .rank-text {
-            color: var(--text-light);
-            font-weight: 700;
-            font-size: 1.5rem;
-            text-align: center;
-        }
+        .hierarchy-item span:first-child { font-weight: 600; color: var(--text-light); }
+        .hierarchy-item span:last-child { color: var(--accent-gold); font-size: 0.9rem; }
 
+        /* Mobile */
         @media (max-width: 900px) {
-            .sidebar {
-                position: fixed;
-                top: 0;
-                left: 0;
-                height: 100vh;
-                transform: translateX(-100%);
-            }
-
-            .sidebar.active {
-                transform: translateX(0);
-            }
-
-            .menu-toggle {
-                display: block;
-            }
-
-            .header {
-                padding: 16px 24px;
-            }
-
-            .user-name-sm {
-                display: none;
-            }
-
-            .dashboard-body {
-                padding: 32px 24px;
-            }
-
-            .page-title {
-                font-size: 2.5rem;
-            }
-
-            .grid-container {
-                grid-template-columns: 1fr;
-            }
+            .sidebar { position: fixed; top: 0; left: 0; height: 100vh; transform: translateX(-100%); }
+            .sidebar.active { transform: translateX(0); }
+            .menu-toggle { display: block; }
+            .header { padding: 16px 24px; }
+            .user-name-sm { display: none; }
+            .dashboard-body { padding: 32px 24px; }
+            .page-title { font-size: 2.5rem; }
+            .grid-container { grid-template-columns: 1fr; }
         }
     </style>
 </head>
 <body>
 
     <aside class="sidebar" id="sidebar">
-        <div class="sidebar-text">Entrada</div>
-        <a href="#" class="nav-item active">Início</a>
-        <a href="#" class="nav-item">Comunicados</a>
-        <a href="#" class="nav-item">Configurações</a>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Entrada</div>
+            <a class="nav-item active" onclick="changeTab('inicio', this)">Início</a>
+            <a class="nav-item" onclick="changeTab('sincronizar', this)">Sincronizar</a>
+            <a class="nav-item" onclick="changeTab('regras', this)">Regras</a>
+        </div>
+        
+        <div class="sidebar-section">
+            <div class="sidebar-text">Militar</div>
+            <a class="nav-item" onclick="changeTab('entregar', this)">Entregar</a>
+            <a class="nav-item" onclick="changeTab('treino', this)">Treino</a>
+            <a class="nav-item" onclick="changeTab('hierarquia', this)">Hierarquia</a>
+        </div>
+        
+        <div class="sidebar-section">
+            <div class="sidebar-text">Informações</div>
+            <a class="nav-item" onclick="changeTab('discord', this)">Discord</a>
+        </div>
     </aside>
 
     <div class="main-content">
@@ -362,7 +257,7 @@
                 <div class="logo-box">
                     <img src="/logo.png" alt="Logo EB">
                 </div>
-                <span class="header-title">Início</span>
+                <span class="header-title">Dashboard</span>
             </div>
             
             <div class="header-right">
@@ -375,35 +270,130 @@
         </header>
 
         <main class="dashboard-body">
-            <div class="welcome-text">Bem-vindo de volta</div>
-            <h1 class="page-title">Seu perfil</h1>
-
-            <div class="grid-container">
-                
-                <div class="card profile-card">
-                    <div class="avatar-large" id="main-avatar">RE</div>
-                    <div class="label-small">Nick</div>
-                    <div class="nickname" id="main-name">Carregando...</div>
-                    
-                    <div class="divider"></div>
-                    
-                    <div class="label-small">ID do Roblox</div>
-                    <div class="id-value" id="main-id">0000000000</div>
-                    
-                    <div class="divider"></div>
-                    
-                    <div class="label-small">Patente</div>
-                    <div class="rank-value-display" id="main-rank">Carregando...</div>
-                </div>
-
-                <div class="card rank-card">
-                    <div class="label-small">Informações Adicionais</div>
-                    <div class="rank-inner">
-                        <span class="rank-text" id="extra-info">Área em construção</span>
+            
+            <section id="tab-inicio" class="page-section active">
+                <div class="welcome-text">Bem-vindo de volta</div>
+                <h1 class="page-title">Seu perfil</h1>
+                <div class="grid-container">
+                    <div class="card profile-card">
+                        <div class="avatar-large" id="main-avatar">RE</div>
+                        <div class="label-small">Nick</div>
+                        <div class="nickname" id="main-name">Carregando...</div>
+                        <div class="divider"></div>
+                        <div class="label-small">ID do Roblox</div>
+                        <div class="id-value" id="main-id">0000000000</div>
+                        <div class="divider"></div>
+                        <div class="label-small">Patente</div>
+                        <div class="rank-value-display" id="main-rank">Carregando...</div>
+                    </div>
+                    <div class="card">
+                        <div class="label-small">Informações Adicionais</div>
+                        <div class="rank-inner">
+                            <span class="rank-text" id="extra-info">Área em construção</span>
+                        </div>
                     </div>
                 </div>
+            </section>
 
-            </div>
+            <section id="tab-sincronizar" class="page-section">
+                <div class="welcome-text">Integração</div>
+                <h1 class="page-title">Sincronizar</h1>
+                <div class="card" style="max-width: 600px;">
+                    <p style="color: var(--text-muted); margin-bottom: 24px;">Vincule sua patente do Roblox ao nosso servidor do Discord para ter acesso aos canais corretos.</p>
+                    <button class="btn-submit" onclick="alert('Sincronização iniciada!')">Sincronizar agora</button>
+                </div>
+            </section>
+
+            <section id="tab-regras" class="page-section">
+                <div class="welcome-text">Leia com atenção</div>
+                <h1 class="page-title">Regras do Site</h1>
+                <div class="card" style="max-width: 800px;">
+                    <ul style="color: var(--text-muted); line-height: 1.8; margin-left: 20px;">
+                        <li>Respeite todos os membros e oficiais.</li>
+                        <li>Não compartilhe informações falsas.</li>
+                        <li>Use o site apenas para fins oficiais do Exército Brasileiro no Roblox.</li>
+                        <li>Qualquer violação resultará em punição no grupo e no Discord.</li>
+                    </ul>
+                </div>
+            </section>
+
+            <section id="tab-entregar" class="page-section">
+                <div class="welcome-text">Ações Militares</div>
+                <h1 class="page-title">Entregar</h1>
+                <div class="card" style="max-width: 600px;">
+                    <p style="color: var(--text-muted); margin-bottom: 24px;">Entregue sua patente pelo site para que ela seja atualizada automaticamente no Roblox.</p>
+                    <form onsubmit="event.preventDefault(); alert('Patente entregue com sucesso!');">
+                        <div class="form-group">
+                            <label class="form-label">Patente Desejada</label>
+                            <input type="text" class="form-input" placeholder="Ex: Soldado" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Motivo</label>
+                            <input type="text" class="form-input" placeholder="Ex: Conclusão de treinamento" required>
+                        </div>
+                        <button type="submit" class="btn-submit">Entregar Patente</button>
+                    </form>
+                </div>
+            </section>
+
+            <section id="tab-treino" class="page-section">
+                <div class="welcome-text">Agendamento</div>
+                <h1 class="page-title">Treino</h1>
+                <div class="card" style="max-width: 600px;">
+                    <form onsubmit="event.preventDefault(); alert('Treino agendado!');">
+                        <div class="form-group">
+                            <label class="form-label">Código do Servidor</label>
+                            <input type="text" class="form-input" placeholder="Ex: 8a7b-4c2d" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Categoria</label>
+                            <select class="form-select" required>
+                                <option value="">Selecione uma categoria...</option>
+                                <option value="pracas">Praças</option>
+                                <option value="graduados">Graduados</option>
+                                <option value="pracas_especiais">Praças Especiais</option>
+                                <option value="oficiais_subalternos">Oficiais Subalternos</option>
+                                <option value="oficiais_intermediarios">Oficiais Intermediários</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Data e Hora</label>
+                            <input type="datetime-local" class="form-input" required>
+                        </div>
+                        <button type="submit" class="btn-submit">Agendar Treino</button>
+                    </form>
+                </div>
+            </section>
+
+            <section id="tab-hierarquia" class="page-section">
+                <div class="welcome-text">Estrutura</div>
+                <h1 class="page-title">Hierarquia</h1>
+                <div class="card">
+                    <div class="hierarchy-list">
+                        <div class="hierarchy-item"><span>Marechal</span> <span>Oficial General</span></div>
+                        <div class="hierarchy-item"><span>General de Exército</span> <span>Oficial General</span></div>
+                        <div class="hierarchy-item"><span>Coronel</span> <span>Oficial Superior</span></div>
+                        <div class="hierarchy-item"><span>Major</span> <span>Oficial Superior</span></div>
+                        <div class="hierarchy-item"><span>Capitão</span> <span>Oficial Subalterno</span></div>
+                        <div class="hierarchy-item"><span>Tenente</span> <span>Oficial Subalterno</span></div>
+                        <div class="hierarchy-item"><span>Subtenente</span> <span>Praça Especial</span></div>
+                        <div class="hierarchy-item"><span>Sargento</span> <span>Graduado</span></div>
+                        <div class="hierarchy-item"><span>Cabo</span> <span>Graduado</span></div>
+                        <div class="hierarchy-item"><span>Soldado</span> <span>Praça</span></div>
+                        <div class="hierarchy-item"><span>Recruta</span> <span>Praça</span></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-discord" class="page-section">
+                <div class="welcome-text">Comunidade</div>
+                <h1 class="page-title">Discord</h1>
+                <div class="card" style="max-width: 600px; text-align: center;">
+                    <p style="color: var(--text-muted); margin-bottom: 24px;">Entre no nosso servidor oficial para acompanhar avisos, treinos e interagir com os outros membros.</p>
+                    <a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer" class="btn-submit" style="display: inline-block; text-decoration: none;">Entrar no Discord</a>
+                </div>
+            </section>
+
         </main>
     </div>
 
@@ -412,13 +402,26 @@
             document.getElementById('sidebar').classList.toggle('active');
         }
 
+        function changeTab(tabId, element) {
+            // Remove active de todos os links e seções
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
+            
+            // Adiciona active no clicado e na seção correspondente
+            element.classList.add('active');
+            document.getElementById('tab-' + tabId).classList.add('active');
+            
+            // Fecha o menu no mobile após clicar
+            if (window.innerWidth <= 900) {
+                document.getElementById('sidebar').classList.remove('active');
+            }
+        }
+
         async function carregarPerfil() {
             try {
                 const response = await fetch('/api/me');
                 
-                if (!response.ok) {
-                    throw new Error('Não autenticado');
-                }
+                if (!response.ok) throw new Error('Não autenticado');
 
                 const user = await response.json();
                 
@@ -426,7 +429,6 @@
                 const id = user.id || '0000000000';
                 const rank = user.rank || 'Sem patente';
                 const avatarUrl = user.avatarUrl;
-                
                 const initials = name.substring(0, 2).toUpperCase();
 
                 document.getElementById('header-name').textContent = name;
