@@ -35,7 +35,6 @@
             display: flex;
         }
 
-        /* Sidebar */
         .sidebar {
             width: 260px;
             background-color: var(--bg-sidebar);
@@ -75,7 +74,6 @@
             font-weight: 600;
         }
 
-        /* Main Content */
         .main-content {
             flex: 1;
             display: flex;
@@ -151,6 +149,13 @@
             justify-content: center;
             font-weight: 700;
             font-size: 1rem;
+            overflow: hidden;
+        }
+
+        .user-avatar-sm img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
         }
 
         .user-name-sm {
@@ -179,7 +184,6 @@
             background-color: #353f2f;
         }
 
-        /* Dashboard Body */
         .dashboard-body {
             padding: 40px 48px;
             flex: 1;
@@ -236,6 +240,13 @@
             font-size: 2.5rem;
             font-weight: 700;
             margin-bottom: 20px;
+            overflow: hidden;
+        }
+
+        .avatar-large img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
         }
 
         .label-small {
@@ -266,6 +277,13 @@
             font-weight: 400;
             color: var(--text-light);
             letter-spacing: 1px;
+            margin-bottom: 24px;
+        }
+
+        .rank-value-display {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--accent-gold);
         }
 
         .rank-card {
@@ -285,12 +303,12 @@
         }
 
         .rank-text {
-            color: var(--text-muted);
-            font-weight: 600;
-            font-size: 1rem;
+            color: var(--text-light);
+            font-weight: 700;
+            font-size: 1.5rem;
+            text-align: center;
         }
 
-        /* Mobile */
         @media (max-width: 900px) {
             .sidebar {
                 position: fixed;
@@ -365,7 +383,7 @@
             <div class="grid-container">
                 
                 <div class="card profile-card">
-                    <div class="avatar-large" id="main-initials">NJ</div>
+                    <div class="avatar-large" id="main-avatar">RE</div>
                     <div class="label-small">Nick</div>
                     <div class="nickname" id="main-name">Carregando...</div>
                     
@@ -373,12 +391,17 @@
                     
                     <div class="label-small">ID do Roblox</div>
                     <div class="id-value" id="main-id">0000000000</div>
+                    
+                    <div class="divider"></div>
+                    
+                    <div class="label-small">Patente</div>
+                    <div class="rank-value-display" id="main-rank">Carregando...</div>
                 </div>
 
                 <div class="card rank-card">
-                    <div class="label-small">Patente</div>
+                    <div class="label-small">Informações Adicionais</div>
                     <div class="rank-inner">
-                        <span class="rank-text">Patente a ser configurada</span>
+                        <span class="rank-text" id="extra-info">Área em construção</span>
                     </div>
                 </div>
 
@@ -403,16 +426,23 @@
                 
                 const name = user.name || 'Jogador';
                 const id = user.id || '0000000000';
+                const rank = user.rank || 'Sem patente';
+                const avatarUrl = user.avatarUrl;
                 
-                // Pega as duas primeiras letras do nick para o avatar
                 const initials = name.substring(0, 2).toUpperCase();
 
                 document.getElementById('header-name').textContent = name;
                 document.getElementById('main-name').textContent = name;
                 document.getElementById('main-id').textContent = id;
-                
-                document.getElementById('avatar-initials').textContent = initials;
-                document.getElementById('main-initials').textContent = initials;
+                document.getElementById('main-rank').textContent = rank;
+
+                if (avatarUrl) {
+                    document.getElementById('avatar-initials').innerHTML = `<img src="${avatarUrl}" alt="${name}">`;
+                    document.getElementById('main-avatar').innerHTML = `<img src="${avatarUrl}" alt="${name}">`;
+                } else {
+                    document.getElementById('avatar-initials').textContent = initials;
+                    document.getElementById('main-avatar').textContent = initials;
+                }
 
             } catch (error) {
                 window.location.href = '/';
