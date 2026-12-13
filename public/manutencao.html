@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EB · Manutenção</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #131711;
+            --bg-card: #1c2119;
+            --text-light: #f2ebd9;
+            --text-muted: #9ca38f;
+            --accent-gold: #e3b854;
+            --border-subtle: #333d2d;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .maintenance-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 64px 48px;
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .logo-box {
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 32px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .logo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .eyebrow {
+            color: var(--accent-gold);
+            font-weight: 700;
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 16px;
+        }
+
+        h1 {
+            font-family: 'Anton', sans-serif;
+            font-size: 3.5rem;
+            text-transform: uppercase;
+            color: var(--text-light);
+            margin-bottom: 24px;
+            line-height: 1;
+        }
+
+        p {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            line-height: 1.6;
+            margin-bottom: 40px;
+        }
+
+        .divider {
+            width: 80px;
+            height: 1px;
+            background-color: var(--border-subtle);
+            margin: 0 auto 40px auto;
+        }
+
+        .discord-btn {
+            display: inline-block;
+            background-color: var(--accent-gold);
+            color: var(--bg-dark);
+            text-decoration: none;
+            padding: 16px 32px;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 700;
+            transition: all 0.2s;
+        }
+
+        .discord-btn:hover {
+            background-color: #d4a642;
+            transform: translateY(-2px);
+        }
+
+        @media (max-width: 600px) {
+            .maintenance-card {
+                padding: 48px 24px;
+            }
+
+            h1 {
+                font-size: 2.5rem;
+            }
+
+            p {
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="maintenance-card">
+        <div class="logo-box">
+            <img src="/logo.png" alt="Logo EB">
+        </div>
+        
+        <div class="eyebrow">Aviso Oficial</div>
+        <h1>Em Manutenção</h1>
+        
+        <div class="divider"></div>
+        
+        <p>O portal do Exército Brasileiro está passando por atualizações programadas. Estaremos de volta em breve com novidades e melhorias.</p>
+        
+        <a href="https://discord.gg/exercitobielebzinho" target="_blank" rel="noopener noreferrer" class="discord-btn">Entrar no Discord</a>
+    </div>
+
+</body>
+</html>
