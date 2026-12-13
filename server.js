@@ -9,25 +9,27 @@ const PORT = process.env.PORT || 3000;
 const CLIENT_ID = process.env.ROBLOX_CLIENT_ID;
 const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET;
 const REDIRECT_URI = 'https://ebdobiel.onrender.com/auth/roblox/callback';
+const GROUP_ID = '149780285'; 
 
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use(session({
-    secret: 'chave-super-secreta-troque-isso',
+    secret: process.env.SESSION_SECRET || 'chave-super-secreta-troque-isso',
     resave: false,
     saveUninitialized: false,
     cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
 }));
 
 app.get('/auth/roblox', (req, res) => {
-    const authUrl = `https://apis.roblox.com/oauth/v1/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=openid%20profile&response_type=code&prompt=select_account%20consent`;
+    req.session.oauthState = Math.random().toString(36).substring(2, 15);
+    const authUrl = `https://apis.roblox.com/oauth/v1/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=openid%20profile&response_type=code&state=${req.session.oauthState}&prompt=select_account%20consent`;
     res.redirect(authUrl);
 });
 
 app.get('/auth/roblox/callback', async (req, res) => {
-    const { code } = req.query;
+    const { code, state } = req.query;
     
-    if (!code) {
+    if (!code || state !== req.session.oauthState) {
         return res.redirect('/?erro=acesso_negado');
     }
 
@@ -39,17 +41,13 @@ app.get('/auth/roblox/callback', async (req, res) => {
             code: code,
             redirect_uri: REDIRECT_URI
         }).toString(), {
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            }
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
         });
 
         const accessToken = tokenResponse.data.access_token;
 
         const userResponse = await axios.get('https://apis.roblox.com/oauth/v1/userinfo', {
-            headers: {
-                Authorization: `Bearer ${accessToken}`
-            }
+            headers: { Authorization: `Bearer ${accessToken}` }
         });
 
         req.session.user = {
@@ -71,15 +69,40 @@ app.get('/auth/logout', (req, res) => {
     res.redirect('/');
 });
 
-app.get('/api/me', (req, res) => {
+app.get('/api/me', async (req, res) => {
     if (req.session && req.session.user) {
-        res.json(req.session.user);
+        const user = { ...req.session.user };
+        
+        try {
+            const thumbRes = await axios.get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user.id}&size=420x420&format=Png&isCircular=true`);
+            if (thumbRes.data && thumbRes.data.data && thumbRes.data.data.length > 0) {
+                user.avatarUrl = thumbRes.data.data[0].imageUrl;
+            }
+
+            // Busca a patente (role) no grupo
+            const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`);
+            const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
+            if (groupInfo) {
+                user.rank = groupInfo.role.name;
+            } else {
+                user.rank = 'Sem patente';
+            }
+        } catch (err) {
+            console.error('Erro ao buscar dados do Roblox:', err.message);
+            user.avatarUrl = null;
+            user.rank = 'Erro ao carregar';
+        }
+
+        res.json(user);
     } else {
         res.status(401).json({ error: 'Não autenticado' });
     }
 });
 
 app.get('/dashboard', (req, res) => {
+    if (!req.session || !req.session.user) {
+        return res.redirect('/');
+    }
     res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
 });
 
