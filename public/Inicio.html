@@ -8,7 +8,6 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
-        /* COLE TODO O SEU CSS AQUI (O MESMO QUE JÁ ESTAMOS USANDO) */
         :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
@@ -50,8 +49,6 @@
     </style>
 </head>
 <body>
-
-    <!-- BARRA LATERAL (Mudei para links <a href=""> reais) -->
     <aside class="sidebar">
         <div class="sidebar-section">
             <div class="sidebar-text">Entrada</div>
@@ -71,7 +68,6 @@
             <a href="/discord" class="nav-item">Discord</a>
         </div>
     </aside>
-
     <div class="main-content">
         <header class="header">
             <div class="header-left">
@@ -86,7 +82,6 @@
                 <button class="btn-logout" onclick="window.location.href='/auth/logout'">Sair</button>
             </div>
         </header>
-
         <main class="dashboard-body">
             <div class="welcome-text">Bem-vindo de volta</div>
             <h1 class="page-title">Seu perfil</h1>
@@ -104,33 +99,28 @@
                 </div>
                 <div class="card">
                     <div class="label-small">Informações Adicionais</div>
-                    <div class="rank-inner">
-                        <span class="rank-text" id="extra-info">Área em construção</span>
-                    </div>
+                    <div class="rank-inner"><span class="rank-text">Área em construção</span></div>
                 </div>
             </div>
         </main>
     </div>
-
     <script>
-        async function carregarPerfil() {
+        async function init() {
             try {
-                const response = await fetch('/api/me');
-                if (!response.ok) throw new Error('Não autenticado');
-                const user = await response.json();
-                
+                const res = await fetch('/api/me');
+                if (!res.ok) throw new Error('Não autenticado');
+                const user = await res.json();
                 document.getElementById('header-name').textContent = user.name || 'Jogador';
                 document.getElementById('main-name').textContent = user.name || 'Jogador';
                 document.getElementById('main-id').textContent = user.id || '0000000000';
                 document.getElementById('main-rank').textContent = user.rank || 'Sem patente';
-
                 if (user.avatarUrl) {
                     document.getElementById('avatar-initials').innerHTML = `<img src="${user.avatarUrl}">`;
                     document.getElementById('main-avatar').innerHTML = `<img src="${user.avatarUrl}">`;
                 }
             } catch (error) { window.location.href = '/'; }
         }
-        carregarPerfil();
+        init();
     </script>
 </body>
 </html>
