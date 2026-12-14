@@ -13,7 +13,9 @@ const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET;
 const REDIRECT_URI = 'https://ebdobiel.onrender.com/auth/roblox/callback';
 const GROUP_ID = '149780285';
 const IS_MAINTENANCE = process.env.MANUTENCAO === 'true';
-const MONGO_URI = process.env.MONGO_URI;
+
+// Correção: A URI precisa do nome do banco e dos parâmetros de conexão
+const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://luis12e3672_db_user:0pVm5oUDTPdEeGYG@ebdobiel.ghuwtcm.mongodb.net/ebdobiel?retryWrites=true&w=majority';
 
 let treinosDB = [];
 
@@ -69,7 +71,6 @@ app.get('/auth/roblox/callback', async (req, res) => {
         });
 
         const accessToken = tokenResponse.data.access_token;
-
         const userResponse = await axios.get('https://apis.roblox.com/oauth/v1/userinfo', {
             headers: { Authorization: `Bearer ${accessToken}` }
         });
