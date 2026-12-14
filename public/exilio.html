@@ -10,7 +10,7 @@
         :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
-        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; }
+        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; overflow-y: auto; }
         .sidebar-section { margin-bottom: 24px; }
         .sidebar-text { color: var(--text-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 0 24px; margin-bottom: 8px; }
         .nav-item { display: block; padding: 10px 24px; color: var(--text-light); text-decoration: none; font-size: 0.95rem; transition: all 0.2s; border-left: 3px solid transparent; }
@@ -36,9 +36,10 @@
         .card { background-color: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; }
         .form-group { margin-bottom: 20px; }
         .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
-        .form-input, .form-textarea { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
-        .form-input:focus, .form-textarea:focus { outline: none; border-color: var(--accent-gold); }
-        .form-textarea { min-height: 100px; resize: vertical; }
+        .form-input, .form-select, .form-textarea { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
+        .form-input:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--accent-gold); }
+        .form-textarea { min-height: 80px; resize: vertical; }
+        .info-box { background-color: rgba(227, 184, 84, 0.08); border: 1px solid var(--accent-gold); border-radius: 8px; padding: 16px; margin-bottom: 20px; font-size: 0.9rem; color: var(--text-light); display: none; }
         .btn-submit { background-color: var(--accent-gold); color: var(--bg-dark); border: none; padding: 14px 32px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 12px; }
         .btn-submit:hover { background-color: var(--accent-gold-hover); transform: translateY(-2px); }
     </style>
@@ -85,11 +86,25 @@
             </div>
         </header>
         <main class="dashboard-body">
-            <div class="welcome-text">Punições</div>
+            <div class="welcome-text">Punições · Grau V</div>
             <h1 class="page-title">Exílio</h1>
-            <div class="card" style="max-width: 600px;">
+            <div class="card" style="max-width: 650px;">
                 <p style="color: var(--text-muted); margin-bottom: 24px;">Demissão: retira o cargo do militar e o coloca como civil no grupo do Roblox e no Discord.</p>
                 <form id="form-exilio">
+                    <div class="form-group">
+                        <label class="form-label">Base Punitiva (Regulamento)</label>
+                        <select id="ex-regra" class="form-select" required>
+                            <option value="">Selecione a regra...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Reincidência</label>
+                        <select id="ex-reincidencia" class="form-select" required>
+                            <option value="inicial">Punição Inicial</option>
+                            <option value="recorrente">Punição Recorrente</option>
+                        </select>
+                    </div>
+                    <div id="ex-info" class="info-box"></div>
                     <div class="form-group">
                         <label class="form-label">ID do Roblox do Militar</label>
                         <input type="number" id="ex-roblox" class="form-input" placeholder="Ex: 11011033339" required>
@@ -99,8 +114,8 @@
                         <input type="text" id="ex-discord" class="form-input" placeholder="Ex: 123456789012345678">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Motivo / Artigo do Regulamento</label>
-                        <textarea id="ex-motivo" class="form-textarea" placeholder="Ex: Art. 20 - abandono de posto" required></textarea>
+                        <label class="form-label">Observação / Motivo</label>
+                        <textarea id="ex-motivo" class="form-textarea" placeholder="Detalhes adicionais da aplicação..." required></textarea>
                     </div>
                     <button type="submit" class="btn-submit">Aplicar Exílio</button>
                 </form>
@@ -108,6 +123,56 @@
         </main>
     </div>
     <script>
+        const bases = [
+            { c: 'R-07', d: 'Atingir o número de três alertas verbais', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'válido apenas para militares', paginas: ['exilio'] },
+            { c: 'R-08', d: 'Atingir o número de três advertências escritas', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'válido apenas para militares', paginas: ['rebaixamentos', 'exilio'] },
+            { c: 'R-10', d: 'Cometer infração com a base punitiva de Grau IV sendo um Recruta', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão', obs: 'válido apenas para militares', paginas: ['exilio'] },
+            { c: 'R-11', d: 'Atingir o número de três exílios (demissão)', ini: 'Grau V - Demissão (permanente)', rec: 'Grau V - Demissão (permanente)', obs: 'válido apenas para militares', paginas: ['exilio-permanente'] },
+            { c: 'R-15', d: 'Acusar usuário, órgão ou divisão sem provas ou com evidências falsificadas', ini: 'Grau IV - Rebaixamento (duas patentes)', rec: 'Grau V - Demissão', obs: 'banimento de três dias para civis', paginas: ['rebaixamentos', 'exilio', 'banimento'] },
+            { c: 'R-16', d: 'Humilhar ou tratar com descaso qualquer usuário', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'banimento de três dias para civis', paginas: ['rebaixamentos', 'exilio', 'banimento'] },
+            { c: 'R-17', d: 'Cometer atos que desmoralizam a imagem do Exército Brasileiro', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'exilio-permanente'] },
+            { c: 'R-18', d: 'Utilizar meios impróprios para beneficiar a si mesmo e a terceiros', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'exilio-permanente'] },
+            { c: 'R-19', d: 'Praticar troca de favores, presentes ou benefícios por vantagens', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'banimento de 30 dias para civis e 60 dias em reincidência', paginas: ['exilio', 'exilio-permanente', 'banimento'] },
+            { c: 'R-20', d: 'Ser omisso em relação à aplicação das sanções disciplinares', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'válido apenas para militares', paginas: ['exilio', 'exilio-permanente'] },
+            { c: 'R-21', d: 'Utilizar as bases punitivas com má-fé (malevolência)', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'exilio-permanente'] },
+            { c: 'R-22', d: 'Mostrar parcialidade ao lidar com denúncia ou assunto interno', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'válido apenas para militares', paginas: ['rebaixamentos', 'exilio'] },
+            { c: 'R-23', d: 'Participar de outro exército enquanto ativo no EB', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão', obs: 'não há necessidade de aviso prévio (válido apenas para militares)', paginas: ['exilio'] },
+            { c: 'R-24', d: 'Compartilhar conta enquanto ativo no EB', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão', obs: 'válido apenas para militares', paginas: ['exilio'] },
+            { c: 'R-27', d: 'Utilizar termos preconceituosos (raça, cor, crença, gênero, discriminação)', ini: 'Grau V - Demissão', rec: 'Banimento (365 dias)', obs: 'banimento de 160 dias no caso inicial de civis', paginas: ['exilio', 'banimento'] },
+            { c: 'R-29', d: 'Fracionamento de informações sigilosas (vazamento)', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'banimento de 60 dias para civis', paginas: ['exilio', 'exilio-permanente', 'banimento'] },
+            { c: 'R-34', d: 'Utilizar contas alternativas para badernar ou cometer infração', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'exilio-permanente'] },
+            { c: 'R-35', d: 'Utilizar permissões de forma mal intencionada para assuntos pessoais', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'válido apenas para militares', paginas: ['exilio', 'exilio-permanente'] },
+            { c: 'R-36', d: 'Abuso de autoridade', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão', obs: 'válido apenas para militares', paginas: ['exilio'] },
+            { c: 'R-37', d: 'Spawn kill', ini: 'Grau V - Demissão', rec: 'Banimento (15 dias)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'banimento'] },
+            { c: 'R-38', d: 'Abuso de gamepass sendo militar', ini: 'Grau V - Demissão', rec: 'Banimento (7 dias)', obs: 'válido apenas para militares', paginas: ['exilio', 'banimento'] },
+            { c: 'R-43', d: 'Utilizar xingamentos para ofender algum usuário', ini: 'Grau V - Demissão', rec: 'Banimento (30 dias)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'banimento'] },
+            { c: 'R-55', d: 'Cometer assédio por mensagens ou chamadas', ini: 'Grau IV - Demissão', rec: 'Grau V - Demissão', obs: 'válido para todos os jogadores', paginas: ['exilio'] },
+            { c: 'R-57', d: 'Divulgação de conteúdos sugestivos à sexualização', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'banimento de 5 dias no caso de civis', paginas: ['rebaixamentos', 'exilio', 'banimento'] },
+            { c: 'R-58', d: 'Formação de instituições/grupos que vinculem a imagem do jogo sem autorização', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'banimento de 10 dias no caso de civis', paginas: ['exilio', 'exilio-permanente', 'banimento'] }
+        ];
+
+        function popularRegras() {
+            const select = document.getElementById('ex-regra');
+            select.innerHTML = '<option value="">Selecione a regra...</option>';
+            bases.filter(b => b.paginas.includes('exilio')).forEach(b => {
+                select.innerHTML += `<option value="${b.c}">${b.c} - ${b.d}</option>`;
+            });
+        }
+
+        function atualizarInfo() {
+            const regraSel = document.getElementById('ex-regra').value;
+            const reinc = document.getElementById('ex-reincidencia').value;
+            const infoBox = document.getElementById('ex-info');
+            const regra = bases.find(b => b.c === regraSel);
+            if (!regra) { infoBox.style.display = 'none'; return; }
+            infoBox.style.display = 'block';
+            infoBox.innerHTML = `<strong>${regra.c}:</strong> ${regra.d}<br><strong>Punição (${reinc}):</strong> ${reinc === 'inicial' ? regra.ini : regra.rec}<br><em>Obs: ${regra.obs}</em>`;
+            document.getElementById('ex-motivo').value = `${regra.c} - ${reinc === 'inicial' ? regra.ini : regra.rec}`;
+        }
+
+        document.getElementById('ex-regra')?.addEventListener('change', atualizarInfo);
+        document.getElementById('ex-reincidencia')?.addEventListener('change', atualizarInfo);
+
         async function init() {
             try {
                 const res = await fetch('/api/me');
@@ -116,10 +181,13 @@
                 document.getElementById('header-name').textContent = user.name;
                 if (user.avatarUrl) document.getElementById('avatar-initials').innerHTML = `<img src="${user.avatarUrl}">`;
                 if (!user.isAdmin) { window.location.href = '/inicio'; return; }
+                popularRegras();
             } catch (error) { window.location.href = '/'; }
         }
+
         document.getElementById('form-exilio')?.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const regra = document.getElementById('ex-regra').value;
             const robloxId = document.getElementById('ex-roblox').value;
             const discordId = document.getElementById('ex-discord').value;
             const motivo = document.getElementById('ex-motivo').value;
@@ -127,13 +195,14 @@
                 const res = await fetch('/api/admin/exilio', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ robloxId, discordId, motivo })
+                    body: JSON.stringify({ robloxId, discordId, motivo, regra })
                 });
                 const data = await res.json();
-                if (res.ok) { alert(data.message); document.getElementById('form-exilio').reset(); }
+                if (res.ok) { alert(data.message); document.getElementById('form-exilio').reset(); document.getElementById('ex-info').style.display = 'none'; }
                 else { alert('Erro: ' + data.error); }
             } catch (err) { alert('Erro de conexão.'); }
         });
+
         init();
     </script>
 </body>
