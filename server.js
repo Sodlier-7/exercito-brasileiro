@@ -84,6 +84,7 @@ app.get('/auth/logout', (req, res) => {
     res.redirect('/');
 });
 
+// ROTA DO PERFIL BLINDADA CONTRA BLOQUEIOS DO ROBLOX
 app.get('/api/me', async (req, res) => {
     if (req.session && req.session.user) {
         const user = { ...req.session.user };
@@ -91,22 +92,49 @@ app.get('/api/me', async (req, res) => {
         user.rank = 'Não está no grupo';
         user.rankId = 0;
         
+        // Busca avatar
         try {
-            const thumbRes = await axios.get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user.id}&size=420x420&format=Png&isCircular=true`);
+            const thumbRes = await axios.get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user.id}&size=420x420&format=Png&isCircular=true`, {
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+            });
             if (thumbRes.data && thumbRes.data.data && thumbRes.data.data.length > 0) {
                 user.avatarUrl = thumbRes.data.data[0].imageUrl;
             }
         } catch (err) { console.log('Erro avatar:', err.message); }
 
+        // Busca Patente (Tenta Cloud API, depois API Pública)
         try {
-            const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`);
-            const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
-            if (groupInfo) {
-                user.rank = groupInfo.role.name;
-                user.rankId = groupInfo.role.rank;
+            // Tentativa 1: Cloud API (Com a chave)
+            const cloudRes = await axios.get(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${user.id}`, {
+                headers: { 'x-api-key': ROBLOX_API_KEY }
+            });
+            
+            if (cloudRes.data && cloudRes.data.role) {
+                const roleId = cloudRes.data.role.split('/').pop(); 
+                const rolesRes = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`, {
+                    headers: { 'User-Agent': 'Mozilla/5.0' }
+                });
+                const roleInfo = rolesRes.data.roles.find(r => r.id.toString() === roleId);
+                if (roleInfo) {
+                    user.rank = roleInfo.name;
+                    user.rankId = roleInfo.rank;
+                }
             }
-        } catch (err) { 
-            user.rank = 'Erro ao buscar patente';
+        } catch (err) {
+            // Tentativa 2: API Pública (Fallback)
+            try {
+                const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`, {
+                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+                });
+                const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
+                if (groupInfo) {
+                    user.rank = groupInfo.role.name;
+                    user.rankId = groupInfo.role.rank;
+                }
+            } catch (err2) { 
+                console.log('Erro grupo:', err2.message);
+                user.rank = 'Erro no Roblox'; 
+            }
         }
 
         res.json(user);
@@ -138,7 +166,9 @@ app.post('/api/treinos/:id/confirmar', (req, res) => {
 
 app.get('/api/roblox/cargos', async (req, res) => {
     try {
-        const response = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`);
+        const response = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`, {
+            headers: { 'User-Agent': 'Mozilla/5.0' }
+        });
         res.json(response.data.roles);
     } catch (error) {
         res.status(500).json({ error: 'Erro ao buscar cargos do Roblox.' });
@@ -159,18 +189,15 @@ app.post('/api/roblox/entregar-patente', async (req, res) => {
         );
         res.json({ success: true, message: 'Patente entregue no Roblox com sucesso!' });
     } catch (error) {
-        console.error('Erro Roblox API:', error.response ? error.response.data : error.message);
         res.status(500).json({ error: 'Falha ao entregar patente. Verifique se o jogador já está no grupo.' });
     }
 });
 
-// NOVA ROTA: Adicionar membro (Aceitar no grupo)
 app.post('/api/roblox/aceitar-membro', async (req, res) => {
     if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
     const { robloxId, roleId } = req.body;
 
     try {
-        // Tenta adicionar o membro direto com o cargo especificado
         await axios.post(
             `https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships`,
             { user: `users/${robloxId}`, role: `groups/${GROUP_ID}/roles/${roleId}` },
@@ -178,8 +205,6 @@ app.post('/api/roblox/aceitar-membro', async (req, res) => {
         );
         res.json({ success: true, message: 'Membro aceito e adicionado ao grupo!' });
     } catch (error) {
-        console.error('Erro ao aceitar:', error.response ? error.response.data : error.message);
-        // Se der erro (ex: já está no grupo), tenta forçar a troca de cargo
         try {
             await axios.patch(
                 `https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${robloxId}`,
@@ -188,7 +213,7 @@ app.post('/api/roblox/aceitar-membro', async (req, res) => {
             );
             res.json({ success: true, message: 'Cargo atualizado no grupo com sucesso!' });
         } catch (err2) {
-            res.status(500).json({ error: 'Erro ao adicionar membro. Verifique o ID e a API Key.' });
+            res.status(500).json({ error: 'Erro ao adicionar membro.' });
         }
     }
 });
