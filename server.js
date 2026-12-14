@@ -21,19 +21,14 @@ let treinosDB = [];
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Conexão da sessão no MongoDB
 app.use(session({
     secret: process.env.SESSION_SECRET || 'chave-super-secreta-troque-isso',
     resave: false,
     saveUninitialized: false,
-    store: MongoStore.create({ 
-        mongoUrl: MONGO_URI,
-        ttl: 24 * 60 * 60
-    }),
+    store: MongoStore.create({ mongoUrl: MONGO_URI, ttl: 24 * 60 * 60 }),
     cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
 }));
 
-// Middleware de manutenção
 app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     if (IS_MAINTENANCE && req.path !== '/manutencao' && !req.path.startsWith('/logo.png')) {
@@ -47,7 +42,6 @@ app.use((req, res, next) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Rotas de Autenticação
 app.get('/auth/roblox', (req, res) => {
     req.session.oauthState = Math.random().toString(36).substring(2, 15);
     const authUrl = `https://apis.roblox.com/oauth/v1/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=openid%20profile&response_type=code&state=${req.session.oauthState}&prompt=select_account%20consent`;
@@ -90,12 +84,11 @@ app.get('/auth/logout', (req, res) => {
     res.redirect('/');
 });
 
-// Rota do Perfil
 app.get('/api/me', async (req, res) => {
     if (req.session && req.session.user) {
         const user = { ...req.session.user };
         user.avatarUrl = null;
-        user.rank = 'Sem patente';
+        user.rank = 'Não está no grupo';
         user.rankId = 0;
         
         try {
@@ -112,7 +105,10 @@ app.get('/api/me', async (req, res) => {
                 user.rank = groupInfo.role.name;
                 user.rankId = groupInfo.role.rank;
             }
-        } catch (err) { console.log('Erro grupo:', err.message); }
+        } catch (err) { 
+            console.log('Erro grupo:', err.message); 
+            user.rank = 'Erro ao buscar patente';
+        }
 
         res.json(user);
     } else {
@@ -120,7 +116,6 @@ app.get('/api/me', async (req, res) => {
     }
 });
 
-// Rotas de Treino
 app.get('/api/treinos', (req, res) => res.json(treinosDB));
 
 app.post('/api/treinos', (req, res) => {
@@ -142,7 +137,6 @@ app.post('/api/treinos/:id/confirmar', (req, res) => {
     }
 });
 
-// Rotas da API do Roblox (NOVAS)
 app.get('/api/roblox/cargos', async (req, res) => {
     try {
         const response = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`);
@@ -171,7 +165,6 @@ app.post('/api/roblox/entregar-patente', async (req, res) => {
     }
 });
 
-// Rotas de Páginas
 app.get('/manutencao', (req, res) => res.sendFile(path.join(__dirname, 'public', 'manutencao.html')));
 app.get('/dashboard', (req, res) => {
     if (!req.session || !req.session.user) return res.redirect('/');
