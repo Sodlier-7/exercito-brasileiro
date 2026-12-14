@@ -2,6 +2,8 @@ const express = require('express');
 const path = require('path');
 const axios = require('axios');
 const session = require('express-session');
+const MongoStore = require('connect-mongo');
+require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -11,6 +13,7 @@ const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET;
 const REDIRECT_URI = 'https://ebdobiel.onrender.com/auth/roblox/callback';
 const GROUP_ID = '149780285';
 const IS_MAINTENANCE = process.env.MANUTENCAO === 'true';
+const MONGO_URI = process.env.MONGO_URI;
 
 let treinosDB = [];
 
@@ -21,6 +24,10 @@ app.use(session({
     secret: process.env.SESSION_SECRET || 'chave-super-secreta-troque-isso',
     resave: false,
     saveUninitialized: false,
+    store: MongoStore.create({ 
+        mongoUrl: MONGO_URI,
+        ttl: 24 * 60 * 60
+    }),
     cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
 }));
 
