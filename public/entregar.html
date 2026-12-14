@@ -7,8 +7,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
-        /* COLE O MESMO CSS DO dashboard.html AQUI E ADICIONE OS DO FORMULÁRIO */
-        :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --border-subtle: #333d2d; }
+        :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
         .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; }
@@ -29,23 +28,21 @@
         .user-avatar-sm img { width: 100%; height: 100%; object-fit: cover; }
         .user-name-sm { font-size: 0.95rem; color: var(--text-muted); }
         .user-name-sm span { color: var(--text-light); font-weight: 600; }
-        .btn-logout { background-color: var(--btn-dark); color: var(--text-light); border: 1px solid var(--border-subtle); padding: 8px 20px; border-radius: 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+        .btn-logout { background-color: var(--btn-dark); color: var(--text-light); border: 1px solid var(--border-subtle); padding: 8px 20px; border-radius: 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-logout:hover { background-color: #353f2f; }
         .dashboard-body { padding: 40px 48px; flex: 1; overflow-y: auto; }
         .welcome-text { color: var(--accent-gold); font-weight: 700; font-size: 0.85rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
         .page-title { font-family: 'Anton', sans-serif; font-size: 3.5rem; text-transform: uppercase; color: var(--text-light); margin-bottom: 32px; line-height: 1; }
         .card { background-color: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; }
-        
-        /* CSS DO FORMULÁRIO */
         .form-group { margin-bottom: 20px; }
         .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
         .form-input, .form-select { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
         .form-input:focus, .form-select:focus { outline: none; border-color: var(--accent-gold); }
         .btn-submit { background-color: var(--accent-gold); color: var(--bg-dark); border: none; padding: 14px 32px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 12px; }
-        .btn-submit:hover { background-color: var(--accent-gold-hover); }
+        .btn-submit:hover { background-color: var(--accent-gold-hover); transform: translateY(-2px); }
     </style>
 </head>
 <body>
-
     <aside class="sidebar">
         <div class="sidebar-section">
             <div class="sidebar-text">Entrada</div>
@@ -65,7 +62,6 @@
             <a href="/discord" class="nav-item">Discord</a>
         </div>
     </aside>
-
     <div class="main-content">
         <header class="header">
             <div class="header-left">
@@ -80,11 +76,9 @@
                 <button class="btn-logout" onclick="window.location.href='/auth/logout'">Sair</button>
             </div>
         </header>
-
         <main class="dashboard-body">
             <div class="welcome-text">Ações Militares</div>
             <h1 class="page-title">Entregar</h1>
-            
             <div class="card" style="max-width: 600px;">
                 <p style="color: var(--text-muted); margin-bottom: 24px;">Entregue a patente para um militar. O cargo será atualizado automaticamente no grupo do Roblox.</p>
                 <form id="form-entregar-patente">
@@ -103,33 +97,23 @@
             </div>
         </main>
     </div>
-
     <script>
-        // Carrega dados do usuário no Header
-        async function carregarHeader() {
+        async function init() {
             try {
-                const response = await fetch('/api/me');
-                if (!response.ok) throw new Error('Não autenticado');
-                const user = await response.json();
+                const res = await fetch('/api/me');
+                if (!res.ok) throw new Error('Não autenticado');
+                const user = await res.json();
                 document.getElementById('header-name').textContent = user.name;
                 if (user.avatarUrl) document.getElementById('avatar-initials').innerHTML = `<img src="${user.avatarUrl}">`;
-            } catch (error) { window.location.href = '/'; }
-        }
-        
-        // Carrega os cargos
-        async function carregarCargos() {
-            try {
-                const res = await fetch('/api/roblox/cargos');
-                const cargos = await res.json();
+                const cargosRes = await fetch('/api/roblox/cargos');
+                const cargos = await cargosRes.json();
                 const select = document.getElementById('entregar-cargo');
                 select.innerHTML = '<option value="">Selecione uma patente...</option>';
                 cargos.sort((a, b) => b.rank - a.rank).forEach(cargo => {
                     if (cargo.rank > 0) select.innerHTML += `<option value="${cargo.id}">${cargo.name} (Nível ${cargo.rank})</option>`;
                 });
-            } catch (err) {}
+            } catch (error) { window.location.href = '/'; }
         }
-
-        // Envia o formulário
         document.getElementById('form-entregar-patente')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const robloxIdAlvo = document.getElementById('entregar-id').value;
@@ -141,17 +125,11 @@
                     body: JSON.stringify({ robloxIdAlvo, roleId })
                 });
                 const data = await res.json();
-                if (res.ok) {
-                    alert(data.message);
-                    document.getElementById('form-entregar-patente').reset();
-                } else {
-                    alert('Erro: ' + data.error);
-                }
-            } catch (err) { alert('Erro de conexão.'); }
+                if (res.ok) { alert(data.message); document.getElementById('form-entregar-patente').reset(); } 
+                else { alert('Erro: ' + data.error); }
+            } catch (err) { alert('Erro de conexão ao entregar patente.'); }
         });
-
-        carregarHeader();
-        carregarCargos();
+        init();
     </script>
 </body>
 </html>
