@@ -106,7 +106,6 @@ app.get('/api/me', async (req, res) => {
                 user.rankId = groupInfo.role.rank;
             }
         } catch (err) { 
-            console.log('Erro grupo:', err.message); 
             user.rank = 'Erro ao buscar patente';
         }
 
@@ -161,7 +160,36 @@ app.post('/api/roblox/entregar-patente', async (req, res) => {
         res.json({ success: true, message: 'Patente entregue no Roblox com sucesso!' });
     } catch (error) {
         console.error('Erro Roblox API:', error.response ? error.response.data : error.message);
-        res.status(500).json({ error: 'Falha ao entregar patente no Roblox. Verifique a API Key.' });
+        res.status(500).json({ error: 'Falha ao entregar patente. Verifique se o jogador já está no grupo.' });
+    }
+});
+
+// NOVA ROTA: Adicionar membro (Aceitar no grupo)
+app.post('/api/roblox/aceitar-membro', async (req, res) => {
+    if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
+    const { robloxId, roleId } = req.body;
+
+    try {
+        // Tenta adicionar o membro direto com o cargo especificado
+        await axios.post(
+            `https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships`,
+            { user: `users/${robloxId}`, role: `groups/${GROUP_ID}/roles/${roleId}` },
+            { headers: { 'x-api-key': ROBLOX_API_KEY, 'Content-Type': 'application/json' } }
+        );
+        res.json({ success: true, message: 'Membro aceito e adicionado ao grupo!' });
+    } catch (error) {
+        console.error('Erro ao aceitar:', error.response ? error.response.data : error.message);
+        // Se der erro (ex: já está no grupo), tenta forçar a troca de cargo
+        try {
+            await axios.patch(
+                `https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${robloxId}`,
+                { role: `groups/${GROUP_ID}/roles/${roleId}` },
+                { headers: { 'x-api-key': ROBLOX_API_KEY, 'Content-Type': 'application/json' } }
+            );
+            res.json({ success: true, message: 'Cargo atualizado no grupo com sucesso!' });
+        } catch (err2) {
+            res.status(500).json({ error: 'Erro ao adicionar membro. Verifique o ID e a API Key.' });
+        }
     }
 });
 
