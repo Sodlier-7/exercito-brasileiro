@@ -10,7 +10,7 @@
         :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
-        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; }
+        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; overflow-y: auto; }
         .sidebar-section { margin-bottom: 24px; }
         .sidebar-text { color: var(--text-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 0 24px; margin-bottom: 8px; }
         .nav-item { display: block; padding: 10px 24px; color: var(--text-light); text-decoration: none; font-size: 0.95rem; transition: all 0.2s; border-left: 3px solid transparent; }
@@ -36,9 +36,10 @@
         .card { background-color: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; }
         .form-group { margin-bottom: 20px; }
         .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
-        .form-input, .form-textarea { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
-        .form-input:focus, .form-textarea:focus { outline: none; border-color: var(--accent-gold); }
-        .form-textarea { min-height: 100px; resize: vertical; }
+        .form-input, .form-select, .form-textarea { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
+        .form-input:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--accent-gold); }
+        .form-textarea { min-height: 80px; resize: vertical; }
+        .info-box { background-color: rgba(239, 68, 68, 0.08); border: 1px solid #ef4444; border-radius: 8px; padding: 16px; margin-bottom: 20px; font-size: 0.9rem; color: var(--text-light); display: none; }
         .btn-submit { background-color: #ef4444; color: var(--text-light); border: none; padding: 14px 32px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 12px; }
         .btn-submit:hover { background-color: #dc2626; transform: translateY(-2px); }
     </style>
@@ -85,11 +86,25 @@
             </div>
         </header>
         <main class="dashboard-body">
-            <div class="welcome-text">Punições</div>
+            <div class="welcome-text">Punições · Grau VI</div>
             <h1 class="page-title">Banimento</h1>
-            <div class="card" style="max-width: 600px;">
-                <p style="color: var(--text-muted); margin-bottom: 24px;">Registro de banimentos conforme o regulamento. Aplica a punição no Discord e/ou Roblox.</p>
+            <div class="card" style="max-width: 650px;">
+                <p style="color: var(--text-muted); margin-bottom: 24px;">Aplique o banimento temporário ou permanente conforme o Regulamento Disciplinar.</p>
                 <form id="form-banimento">
+                    <div class="form-group">
+                        <label class="form-label">Base Punitiva (Regulamento)</label>
+                        <select id="ban-regra" class="form-select" required>
+                            <option value="">Selecione a regra...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Reincidência</label>
+                        <select id="ban-reincidencia" class="form-select" required>
+                            <option value="inicial">Punição Inicial</option>
+                            <option value="recorrente">Punição Recorrente</option>
+                        </select>
+                    </div>
+                    <div id="ban-info" class="info-box"></div>
                     <div class="form-group">
                         <label class="form-label">ID do Discord do Punido</label>
                         <input type="text" id="ban-discord" class="form-input" placeholder="Ex: 123456789012345678" required>
@@ -99,8 +114,12 @@
                         <input type="number" id="ban-roblox" class="form-input" placeholder="Ex: 11011033339">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Motivo / Artigo do Regulamento</label>
-                        <textarea id="ban-motivo" class="form-textarea" placeholder="Ex: Art. 40 - conduta inapropriada" required></textarea>
+                        <label class="form-label">Duração do Ban (em dias — 0 para permanente)</label>
+                        <input type="number" id="ban-dias" class="form-input" value="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Observação / Motivo</label>
+                        <textarea id="ban-motivo" class="form-textarea" placeholder="Detalhes adicionais da aplicação..." required></textarea>
                     </div>
                     <button type="submit" class="btn-submit">Aplicar Banimento</button>
                 </form>
@@ -108,6 +127,58 @@
         </main>
     </div>
     <script>
+        const bases = [
+            { c: 'R-12', d: 'Postar conteúdo "NSFW" (conteúdo inapropriado)', ini: 'Mute (1 dia) e rebaixamento de uma patente', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['rebaixamentos', 'banimento'], diasIni: 1, diasRec: 365 },
+            { c: 'R-13', d: 'Postar conteúdo de cunho adulto', ini: 'Banimento (365 dias)', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 365, diasRec: 365 },
+            { c: 'R-15', d: 'Acusar usuário, órgão ou divisão sem provas/evidências falsas', ini: 'Grau IV - Rebaixamento (2 patentes)', rec: 'Grau V - Demissão', obs: 'banimento de 3 dias para civis', paginas: ['rebaixamentos', 'exilio', 'banimento'], diasIni: 3, diasRec: 0 },
+            { c: 'R-16', d: 'Humilhar ou tratar com descaso qualquer usuário', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'banimento de 3 dias para civis', paginas: ['rebaixamentos', 'exilio', 'banimento'], diasIni: 3, diasRec: 0 },
+            { c: 'R-19', d: 'Troca de favores, presentes ou benefícios por vantagens', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'banimento de 30 dias para civis e 60 dias em reincidência', paginas: ['exilio', 'exilio-permanente', 'banimento'], diasIni: 30, diasRec: 60 },
+            { c: 'R-27', d: 'Utilizar termos preconceituosos (discriminação)', ini: 'Grau V - Demissão', rec: 'Banimento (365 dias)', obs: 'banimento de 160 dias no caso inicial de civis', paginas: ['exilio', 'banimento'], diasIni: 160, diasRec: 365 },
+            { c: 'R-28', d: 'Utilizar meios ilícitos para obter vantagens ou prejudicar o jogo (exploit)', ini: 'Banimento (365 dias)', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 365, diasRec: 365 },
+            { c: 'R-29', d: 'Fracionamento de informações sigilosas (vazamento)', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'banimento de 60 dias em caso de civis', paginas: ['exilio', 'exilio-permanente', 'banimento'], diasIni: 60, diasRec: 0 },
+            { c: 'R-30', d: 'Divulgar informações falsas ou prejudiciais sobre o jogo/jogadores', ini: 'Banimento (90 dias)', rec: 'Banimento (180 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 90, diasRec: 180 },
+            { c: 'R-31', d: 'Participação em raid ou organização de ataques contra o EB', ini: 'Banimento permanente', rec: 'Banimento permanente', obs: 'não removível em atualizações', paginas: ['banimento'], diasIni: 0, diasRec: 0 },
+            { c: 'R-32', d: 'Abuso de comandos, transformando o ambiente militar em desordenado', ini: 'Banimento (15 dias)', rec: 'Banimento (90 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 15, diasRec: 90 },
+            { c: 'R-33', d: 'Utilizar contas alternativas para contornar punição', ini: 'Banimento permanente (todas as contas)', rec: 'Banimento permanente (todas as contas)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 0, diasRec: 0 },
+            { c: 'R-37', d: 'Spawn kill', ini: 'Grau V - Demissão', rec: 'Banimento (15 dias)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'banimento'], diasIni: 0, diasRec: 15 },
+            { c: 'R-38', d: 'Abuso de gamepass sendo militar', ini: 'Grau V - Demissão', rec: 'Banimento (7 dias)', obs: 'válido apenas para militares', paginas: ['exilio', 'banimento'], diasIni: 0, diasRec: 7 },
+            { c: 'R-43', d: 'Utilizar xingamentos para ofender algum usuário', ini: 'Grau V - Demissão', rec: 'Banimento (30 dias)', obs: 'válido para todos os jogadores', paginas: ['exilio', 'banimento'], diasIni: 0, diasRec: 30 },
+            { c: 'R-44', d: 'Invadir organização militar inimiga (abater alguém dentro da org)', ini: 'Banimento (3 dias)', rec: 'Banimento (7 dias)', obs: 'válido apenas para militares (EB e ER)', paginas: ['banimento'], diasIni: 3, diasRec: 7 },
+            { c: 'R-46', d: 'Divulgar servidores de outro EB em DM de membros', ini: 'Banimento (150 dias)', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 150, diasRec: 365 },
+            { c: 'R-47', d: 'Divulgar servidores em DM sem consentimento da pessoa', ini: 'Warn', rec: 'Warn | Banimento de 90 dias após o segundo warn', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 0, diasRec: 90 },
+            { c: 'R-48', d: 'Divulgar informações falsas sobre uma pessoa para prejudicá-la', ini: 'Banimento (150 dias)', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 150, diasRec: 365 },
+            { c: 'R-49', d: 'Divulgar dados pessoais de uma pessoa', ini: 'Banimento (365 dias)', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 365, diasRec: 365 },
+            { c: 'R-54', d: 'Apologia a crimes e incitação ao ódio', ini: 'Banimento (150 dias)', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 150, diasRec: 365 },
+            { c: 'R-56', d: 'Praticar importunação sexual por mensagens, chamadas, falas ou insinuações', ini: 'Banimento (365 dias)', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['banimento'], diasIni: 365, diasRec: 365 },
+            { c: 'R-57', d: 'Divulgação de conteúdos sugestivos à sexualização', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'banimento de 5 dias no caso de civis', paginas: ['rebaixamentos', 'exilio', 'banimento'], diasIni: 5, diasRec: 0 },
+            { c: 'R-58', d: 'Formação de instituições/grupos que vinculem a imagem do jogo sem autorização', ini: 'Grau V - Demissão', rec: 'Grau V - Demissão (permanente)', obs: 'banimento de 10 dias no caso de civis', paginas: ['exilio', 'exilio-permanente', 'banimento'], diasIni: 10, diasRec: 0 },
+            { c: 'R-59', d: 'Utilizar palavras ou/e expressões de baixo-calão', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'válido para todos; banimento de 10 dias no caso de civis', paginas: ['rebaixamentos', 'banimento'], diasIni: 10, diasRec: 0 }
+        ];
+
+        function popularRegras() {
+            const select = document.getElementById('ban-regra');
+            select.innerHTML = '<option value="">Selecione a regra...</option>';
+            bases.filter(b => b.paginas.includes('banimento')).forEach(b => {
+                select.innerHTML += `<option value="${b.c}">${b.c} - ${b.d}</option>`;
+            });
+        }
+
+        function atualizarInfo() {
+            const regraSel = document.getElementById('ban-regra').value;
+            const reinc = document.getElementById('ban-reincidencia').value;
+            const infoBox = document.getElementById('ban-info');
+            const regra = bases.find(b => b.c === regraSel);
+            if (!regra) { infoBox.style.display = 'none'; return; }
+            infoBox.style.display = 'block';
+            infoBox.innerHTML = `<strong>${regra.c}:</strong> ${regra.d}<br><strong>Punição (${reinc}):</strong> ${reinc === 'inicial' ? regra.ini : regra.rec}<br><em>Obs: ${regra.obs}</em>`;
+            const dias = reinc === 'inicial' ? regra.diasIni : regra.diasRec;
+            document.getElementById('ban-dias').value = dias;
+            document.getElementById('ban-motivo').value = `${regra.c} - ${reinc === 'inicial' ? regra.ini : regra.rec}`;
+        }
+
+        document.getElementById('ban-regra')?.addEventListener('change', atualizarInfo);
+        document.getElementById('ban-reincidencia')?.addEventListener('change', atualizarInfo);
+
         async function init() {
             try {
                 const res = await fetch('/api/me');
@@ -116,24 +187,29 @@
                 document.getElementById('header-name').textContent = user.name;
                 if (user.avatarUrl) document.getElementById('avatar-initials').innerHTML = `<img src="${user.avatarUrl}">`;
                 if (!user.isAdmin) { window.location.href = '/inicio'; return; }
+                popularRegras();
             } catch (error) { window.location.href = '/'; }
         }
+
         document.getElementById('form-banimento')?.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const regra = document.getElementById('ban-regra').value;
             const discordId = document.getElementById('ban-discord').value;
             const robloxId = document.getElementById('ban-roblox').value;
+            const dias = document.getElementById('ban-dias').value;
             const motivo = document.getElementById('ban-motivo').value;
             try {
                 const res = await fetch('/api/admin/banir', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ discordId, robloxId, motivo })
+                    body: JSON.stringify({ discordId, robloxId, motivo, dias, regra })
                 });
                 const data = await res.json();
-                if (res.ok) { alert(data.message); document.getElementById('form-banimento').reset(); }
+                if (res.ok) { alert(data.message); document.getElementById('form-banimento').reset(); document.getElementById('ban-info').style.display = 'none'; }
                 else { alert('Erro: ' + data.error); }
             } catch (err) { alert('Erro de conexão.'); }
         });
+
         init();
     </script>
 </body>
