@@ -31,7 +31,6 @@
             display: flex;
         }
 
-        /* Sidebar */
         .sidebar {
             width: 260px;
             background-color: var(--bg-sidebar);
@@ -76,7 +75,6 @@
             font-weight: 600;
         }
 
-        /* Main Content */
         .main-content {
             flex: 1;
             display: flex;
@@ -120,7 +118,6 @@
         }
         .btn-logout:hover { background-color: #353f2f; }
 
-        /* Dashboard Body */
         .dashboard-body { padding: 40px 48px; flex: 1; overflow-y: auto; }
 
         .page-section { display: none; animation: fadeIn 0.3s ease; }
@@ -149,7 +146,6 @@
             border-radius: 16px; padding: 32px; display: flex; flex-direction: column;
         }
 
-        /* Perfil */
         .profile-card { align-items: center; text-align: center; }
         .avatar-large {
             width: 100px; height: 100px; border-radius: 50%;
@@ -176,7 +172,6 @@
         }
         .rank-text { color: var(--text-light); font-weight: 700; font-size: 1.5rem; text-align: center; }
 
-        /* Formulários */
         .form-group { margin-bottom: 20px; }
         .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
         
@@ -200,7 +195,6 @@
         
         .btn-submit:hover { background-color: var(--accent-gold-hover); transform: translateY(-2px); }
 
-        /* Treinos */
         .treino-card {
             background-color: var(--bg-card-inner);
             border: 1px solid var(--border-subtle);
@@ -218,7 +212,6 @@
         
         #admin-treino-form { display: none; margin-bottom: 32px; }
 
-        /* Hierarquia */
         .hierarquia-grupo { margin-bottom: 32px; }
         
         .hierarquia-titulo {
@@ -251,7 +244,6 @@
         .cargo-nome { font-weight: 600; font-size: 0.9rem; color: var(--text-light); }
         .cargo-membros { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
 
-        /* Cores das categorias */
         .cat-praca { color: #4ade80; }
         .cat-graduado { color: #4ade80; }
         .cat-praca-especial { color: #facc15; }
@@ -264,7 +256,6 @@
         .cat-alto-escalao { color: #6366f1; }
         .cat-adm-geral { color: #e3b854; }
 
-        /* Mobile */
         @media (max-width: 900px) {
             .sidebar { position: fixed; top: 0; left: 0; height: 100vh; transform: translateX(-100%); }
             .sidebar.active { transform: translateX(0); }
@@ -321,7 +312,6 @@
 
         <main class="dashboard-body">
             
-            <!-- ABA INÍCIO -->
             <section id="tab-inicio" class="page-section active">
                 <div class="welcome-text">Bem-vindo de volta</div>
                 <h1 class="page-title">Seu perfil</h1>
@@ -346,7 +336,6 @@
                 </div>
             </section>
 
-            <!-- ABA SINCRONIZAR -->
             <section id="tab-sincronizar" class="page-section">
                 <div class="welcome-text">Integração</div>
                 <h1 class="page-title">Sincronizar</h1>
@@ -356,7 +345,6 @@
                 </div>
             </section>
 
-            <!-- ABA REGRAS -->
             <section id="tab-regras" class="page-section">
                 <div class="welcome-text">Leia com atenção</div>
                 <h1 class="page-title">Regras do Site</h1>
@@ -370,7 +358,6 @@
                 </div>
             </section>
 
-            <!-- ABA ENTREGAR -->
             <section id="tab-entregar" class="page-section">
                 <div class="welcome-text">Ações Militares</div>
                 <h1 class="page-title">Entregar</h1>
@@ -393,7 +380,6 @@
                 </div>
             </section>
 
-            <!-- ABA TREINO -->
             <section id="tab-treino" class="page-section">
                 <div class="welcome-text">Agendamento</div>
                 <h1 class="page-title">Treino</h1>
@@ -433,7 +419,6 @@
                 </div>
             </section>
 
-            <!-- ABA HIERARQUIA -->
             <section id="tab-hierarquia" class="page-section">
                 <div class="welcome-text">Estrutura</div>
                 <h1 class="page-title">Hierarquia</h1>
@@ -443,7 +428,6 @@
                 </div>
             </section>
 
-            <!-- ABA DISCORD -->
             <section id="tab-discord" class="page-section">
                 <div class="welcome-text">Comunidade</div>
                 <h1 class="page-title">Discord</h1>
@@ -484,7 +468,7 @@
                 
                 const name = currentUser.name || 'Jogador';
                 const id = currentUser.id || '0000000000';
-                const rank = currentUser.rank || 'Sem patente';
+                const rank = currentUser.rank || 'Não está no grupo';
                 const avatarUrl = currentUser.avatarUrl;
                 const initials = name.substring(0, 2).toUpperCase();
 
@@ -634,18 +618,19 @@
                 const cargos = await res.json();
                 const container = document.getElementById('hierarquia-container');
                 
+                // Categorias na ordem inversa (Alto Escalão no topo, Praças na base)
                 const categorias = [
-                    { nome: '[PR] Praças', min: 1, max: 3, classe: 'cat-praca' },
-                    { nome: '[GD] Graduados', min: 4, max: 7, classe: 'cat-graduado' },
-                    { nome: '[PR-ES] Praças Especiais', min: 8, max: 8, classe: 'cat-praca-especial' },
-                    { nome: '[OF-SB] Oficiais Subalternos', min: 9, max: 11, classe: 'cat-oficial-subalterno' },
-                    { nome: '[OF-IN] Oficiais Intermediários', min: 12, max: 12, classe: 'cat-oficial-intermediario' },
-                    { nome: '[OF-SP] Oficiais Superiores', min: 13, max: 15, classe: 'cat-oficial-superior' },
-                    { nome: '[GOV] Governo', min: 17, max: 20, classe: 'cat-governo' },
-                    { nome: '[GEN] Generais', min: 21, max: 24, classe: 'cat-general' },
-                    { nome: '[ADM] Administração', min: 25, max: 34, classe: 'cat-administracao' },
+                    { nome: '[ADM-G] Administração Geral', min: 249, max: 255, classe: 'cat-adm-geral' },
                     { nome: '[AL-ES] Alto Escalão', min: 35, max: 36, classe: 'cat-alto-escalao' },
-                    { nome: '[ADM-G] Administração Geral', min: 249, max: 255, classe: 'cat-adm-geral' }
+                    { nome: '[ADM] Administração', min: 25, max: 34, classe: 'cat-administracao' },
+                    { nome: '[GEN] Generais', min: 21, max: 24, classe: 'cat-general' },
+                    { nome: '[GOV] Governo', min: 17, max: 20, classe: 'cat-governo' },
+                    { nome: '[OF-SP] Oficiais Superiores', min: 13, max: 15, classe: 'cat-oficial-superior' },
+                    { nome: '[OF-IN] Oficiais Intermediários', min: 12, max: 12, classe: 'cat-oficial-intermediario' },
+                    { nome: '[OF-SB] Oficiais Subalternos', min: 9, max: 11, classe: 'cat-oficial-subalterno' },
+                    { nome: '[PR-ES] Praças Especiais', min: 8, max: 8, classe: 'cat-praca-especial' },
+                    { nome: '[GD] Graduados', min: 4, max: 7, classe: 'cat-graduado' },
+                    { nome: '[PR] Praças', min: 1, max: 3, classe: 'cat-praca' }
                 ];
 
                 container.innerHTML = '';
@@ -655,7 +640,8 @@
                     
                     if (cargosDaCat.length === 0) return;
 
-                    cargosDaCat.sort((a, b) => b.rank - a.rank);
+                    // Ordena do menor para o maior (Recruta -> Soldado -> Cabo)
+                    cargosDaCat.sort((a, b) => a.rank - b.rank);
 
                     let html = `
                         <div class="hierarquia-grupo ${cat.classe}">
