@@ -31,7 +31,6 @@
             display: flex;
         }
 
-        /* Sidebar */
         .sidebar {
             width: 260px;
             background-color: var(--bg-sidebar);
@@ -76,7 +75,6 @@
             font-weight: 600;
         }
 
-        /* Main Content */
         .main-content {
             flex: 1;
             display: flex;
@@ -120,7 +118,6 @@
         }
         .btn-logout:hover { background-color: #353f2f; }
 
-        /* Dashboard Body */
         .dashboard-body { padding: 40px 48px; flex: 1; overflow-y: auto; }
 
         .page-section { display: none; animation: fadeIn 0.3s ease; }
@@ -149,7 +146,6 @@
             border-radius: 16px; padding: 32px; display: flex; flex-direction: column;
         }
 
-        /* Perfil */
         .profile-card { align-items: center; text-align: center; }
         .avatar-large {
             width: 100px; height: 100px; border-radius: 50%;
@@ -176,7 +172,6 @@
         }
         .rank-text { color: var(--text-light); font-weight: 700; font-size: 1.5rem; text-align: center; }
 
-        /* Formulários */
         .form-group { margin-bottom: 20px; }
         .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
         
@@ -199,22 +194,33 @@
         }
         
         .btn-submit:hover { background-color: var(--accent-gold-hover); transform: translateY(-2px); }
-        
-        /* Lista de Hierarquia */
-        .hierarchy-list {
-            display: flex; flex-direction: column; gap: 12px; margin-top: 24px;
+
+        .treino-card {
+            background-color: var(--bg-card-inner);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 16px;
         }
+        .treino-header { display: flex; justify-content: space-between; margin-bottom: 12px; }
+        .treino-title { font-weight: 700; color: var(--accent-gold); font-size: 1.2rem; }
+        .treino-info { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 4px; }
+        .treino-instrucoes { color: var(--text-light); margin: 12px 0; padding: 12px; background-color: rgba(0,0,0,0.2); border-radius: 6px; font-size: 0.95rem; }
+        .treino-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+        .btn-small { padding: 8px 16px; font-size: 0.85rem; border-radius: 6px; margin-top: 0; width: auto; }
+        .confirmados-count { font-size: 0.9rem; color: var(--text-muted); }
         
+        #admin-treino-form { display: none; margin-bottom: 32px; }
+
+        .hierarchy-list { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
         .hierarchy-item {
             background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle);
             border-radius: 8px; padding: 16px 24px; display: flex; justify-content: space-between;
             align-items: center;
         }
-
         .hierarchy-item span:first-child { font-weight: 600; color: var(--text-light); }
         .hierarchy-item span:last-child { color: var(--accent-gold); font-size: 0.9rem; }
 
-        /* Mobile */
         @media (max-width: 900px) {
             .sidebar { position: fixed; top: 0; left: 0; height: 100vh; transform: translateX(-100%); }
             .sidebar.active { transform: translateX(0); }
@@ -339,29 +345,39 @@
             <section id="tab-treino" class="page-section">
                 <div class="welcome-text">Agendamento</div>
                 <h1 class="page-title">Treino</h1>
-                <div class="card" style="max-width: 600px;">
-                    <form onsubmit="event.preventDefault(); alert('Treino agendado!');">
+                
+                <div class="card" id="admin-treino-form" style="max-width: 600px; margin-bottom: 32px;">
+                    <h2 style="margin-bottom: 20px; color: var(--accent-gold);">Criar Novo Treino</h2>
+                    <form id="form-criar-treino">
                         <div class="form-group">
                             <label class="form-label">Código do Servidor</label>
-                            <input type="text" class="form-input" placeholder="Ex: 8a7b-4c2d" required>
+                            <input type="text" id="treino-server" class="form-input" placeholder="Ex: 8a7b-4c2d" required>
                         </div>
                         <div class="form-group">
                             <label class="form-label">Categoria</label>
-                            <select class="form-select" required>
-                                <option value="">Selecione uma categoria...</option>
-                                <option value="pracas">Praças</option>
-                                <option value="graduados">Graduados</option>
-                                <option value="pracas_especiais">Praças Especiais</option>
-                                <option value="oficiais_subalternos">Oficiais Subalternos</option>
-                                <option value="oficiais_intermediarios">Oficiais Intermediários</option>
+                            <select id="treino-cat" class="form-select" required>
+                                <option value="">Selecione...</option>
+                                <option value="Praças">Praças</option>
+                                <option value="Graduados">Graduados</option>
+                                <option value="Praças Especiais">Praças Especiais</option>
+                                <option value="Oficiais Subalternos">Oficiais Subalternos</option>
+                                <option value="Oficiais Intermediários">Oficiais Intermediários</option>
                             </select>
                         </div>
                         <div class="form-group">
                             <label class="form-label">Data e Hora</label>
-                            <input type="datetime-local" class="form-input" required>
+                            <input type="datetime-local" id="treino-time" class="form-input" required>
                         </div>
-                        <button type="submit" class="btn-submit">Agendar Treino</button>
+                        <div class="form-group">
+                            <label class="form-label">Instruções</label>
+                            <input type="text" id="treino-inst" class="form-input" placeholder="Ex: Entrar na sala de espera do Discord" required>
+                        </div>
+                        <button type="submit" class="btn-submit">Criar Treino</button>
                     </form>
+                </div>
+
+                <div id="lista-treinos" style="max-width: 800px;">
+                    <p style="color: var(--text-muted);">Carregando treinos...</p>
                 </div>
             </section>
 
@@ -398,20 +414,19 @@
     </div>
 
     <script>
+        let currentUser = null;
+
         function toggleMenu() {
             document.getElementById('sidebar').classList.toggle('active');
         }
 
         function changeTab(tabId, element) {
-            // Remove active de todos os links e seções
             document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
             document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
             
-            // Adiciona active no clicado e na seção correspondente
             element.classList.add('active');
             document.getElementById('tab-' + tabId).classList.add('active');
             
-            // Fecha o menu no mobile após clicar
             if (window.innerWidth <= 900) {
                 document.getElementById('sidebar').classList.remove('active');
             }
@@ -420,15 +435,14 @@
         async function carregarPerfil() {
             try {
                 const response = await fetch('/api/me');
-                
                 if (!response.ok) throw new Error('Não autenticado');
 
-                const user = await response.json();
+                currentUser = await response.json();
                 
-                const name = user.name || 'Jogador';
-                const id = user.id || '0000000000';
-                const rank = user.rank || 'Sem patente';
-                const avatarUrl = user.avatarUrl;
+                const name = currentUser.name || 'Jogador';
+                const id = currentUser.id || '0000000000';
+                const rank = currentUser.rank || 'Sem patente';
+                const avatarUrl = currentUser.avatarUrl;
                 const initials = name.substring(0, 2).toUpperCase();
 
                 document.getElementById('header-name').textContent = name;
@@ -444,13 +458,93 @@
                     document.getElementById('main-avatar').textContent = initials;
                 }
 
+                if (currentUser.rankId >= 100) {
+                    document.getElementById('admin-treino-form').style.display = 'block';
+                }
+
             } catch (error) {
                 window.location.href = '/';
             }
         }
 
-        carregarPerfil();
-    </script>
+        async function carregarTreinos() {
+            try {
+                const res = await fetch('/api/treinos');
+                const treinos = await res.json();
+                const container = document.getElementById('lista-treinos');
+                
+                if (treinos.length === 0) {
+                    container.innerHTML = '<p style="color: var(--text-muted);">Nenhum treino agendado.</p>';
+                    return;
+                }
 
+                container.innerHTML = '';
+                treinos.forEach(t => {
+                    const dataFormatada = new Date(t.time).toLocaleString('pt-BR');
+                    const jaConfirmou = t.confirmados.includes(currentUser.name);
+
+                    container.innerHTML += `
+                        <div class="treino-card">
+                            <div class="treino-header">
+                                <span class="treino-title">${t.category}</span>
+                                <span style="color: var(--text-muted); font-size: 0.9rem;">${dataFormatada}</span>
+                            </div>
+                            <div class="treino-info">Código do Servidor: <strong>${t.serverCode}</strong></div>
+                            <div class="treino-info">Criado por: ${t.criadoPor}</div>
+                            <div class="treino-instrucoes">${t.instructions}</div>
+                            <div class="treino-actions">
+                                <span class="confirmados-count">Confirmados: ${t.confirmados.length}</span>
+                                <button class="btn-submit btn-small" onclick="confirmarPresenca(${t.id})" ${jaConfirmou ? 'disabled style="opacity: 0.5;"' : ''}>
+                                    ${jaConfirmou ? 'Presença Confirmada' : 'Confirmar Presença'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+
+            } catch (error) {
+                console.error('Erro ao carregar treinos', error);
+            }
+        }
+
+        document.getElementById('form-criar-treino')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const serverCode = document.getElementById('treino-server').value;
+            const category = document.getElementById('treino-cat').value;
+            const time = document.getElementById('treino-time').value;
+            const instructions = document.getElementById('treino-inst').value;
+
+            try {
+                const res = await fetch('/api/treinos', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ serverCode, category, time, instructions })
+                });
+                
+                if (res.ok) {
+                    alert('Treino criado com sucesso!');
+                    document.getElementById('form-criar-treino').reset();
+                    carregarTreinos();
+                }
+            } catch (err) {
+                alert('Erro ao criar treino.');
+            }
+        });
+
+        async function confirmarPresenca(id) {
+            try {
+                const res = await fetch(`/api/treinos/${id}/confirmar`, { method: 'POST' });
+                if (res.ok) {
+                    carregarTreinos();
+                }
+            } catch (err) {
+                alert('Erro ao confirmar presença.');
+            }
+        }
+
+        carregarPerfil().then(() => {
+            carregarTreinos();
+        });
+    </script>
 </body>
 </html>
