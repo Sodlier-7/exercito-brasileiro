@@ -1,1 +1,193 @@
-
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>EB · Treino</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
+        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; }
+        .sidebar-section { margin-bottom: 24px; }
+        .sidebar-text { color: var(--text-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 0 24px; margin-bottom: 8px; }
+        .nav-item { display: block; padding: 10px 24px; color: var(--text-light); text-decoration: none; font-size: 0.95rem; transition: all 0.2s; border-left: 3px solid transparent; }
+        .nav-item:hover { background-color: rgba(227, 184, 84, 0.05); }
+        .nav-item.active { color: var(--accent-gold); background-color: rgba(227, 184, 84, 0.1); border-left-color: var(--accent-gold); font-weight: 600; }
+        .main-content { flex: 1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid var(--border-subtle); background-color: var(--bg-dark); }
+        .header-left { display: flex; align-items: center; gap: 16px; }
+        .logo-box { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+        .logo-box img { width: 100%; height: 100%; object-fit: contain; }
+        .header-title { font-weight: 700; font-size: 1.2rem; }
+        .header-right { display: flex; align-items: center; gap: 16px; }
+        .user-info { display: flex; align-items: center; gap: 12px; }
+        .user-avatar-sm { width: 36px; height: 36px; border-radius: 50%; background-color: var(--accent-gold); color: var(--bg-dark); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1rem; overflow: hidden; }
+        .user-avatar-sm img { width: 100%; height: 100%; object-fit: cover; }
+        .user-name-sm { font-size: 0.95rem; color: var(--text-muted); }
+        .user-name-sm span { color: var(--text-light); font-weight: 600; }
+        .btn-logout { background-color: var(--btn-dark); color: var(--text-light); border: 1px solid var(--border-subtle); padding: 8px 20px; border-radius: 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-logout:hover { background-color: #353f2f; }
+        .dashboard-body { padding: 40px 48px; flex: 1; overflow-y: auto; }
+        .welcome-text { color: var(--accent-gold); font-weight: 700; font-size: 0.85rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+        .page-title { font-family: 'Anton', sans-serif; font-size: 3.5rem; text-transform: uppercase; color: var(--text-light); margin-bottom: 32px; line-height: 1; }
+        .card { background-color: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; }
+        .form-group { margin-bottom: 20px; }
+        .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
+        .form-input, .form-select { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
+        .form-input:focus, .form-select:focus { outline: none; border-color: var(--accent-gold); }
+        .btn-submit { background-color: var(--accent-gold); color: var(--bg-dark); border: none; padding: 14px 32px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 12px; }
+        .btn-submit:hover { background-color: var(--accent-gold-hover); transform: translateY(-2px); }
+        .treino-card { background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+        .treino-header { display: flex; justify-content: space-between; margin-bottom: 12px; }
+        .treino-title { font-weight: 700; color: var(--accent-gold); font-size: 1.2rem; }
+        .treino-info { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 4px; }
+        .treino-instrucoes { color: var(--text-light); margin: 12px 0; padding: 12px; background-color: rgba(0,0,0,0.2); border-radius: 6px; font-size: 0.95rem; }
+        .treino-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+        .btn-small { padding: 8px 16px; font-size: 0.85rem; border-radius: 6px; margin-top: 0; width: auto; }
+        .confirmados-count { font-size: 0.9rem; color: var(--text-muted); }
+        #admin-treino-form { display: none; margin-bottom: 32px; }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-section">
+            <div class="sidebar-text">Entrada</div>
+            <a href="/inicio" class="nav-item">Início</a>
+            <a href="/sincronizar" class="nav-item">Sincronizar</a>
+            <a href="/regras" class="nav-item">Regras</a>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Militar</div>
+            <a href="/alistamento" class="nav-item">Alistamento</a>
+            <a href="/entregar" class="nav-item">Entregar</a>
+            <a href="/treino" class="nav-item active">Treino</a>
+            <a href="/hierarquia" class="nav-item">Hierarquia</a>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Informações</div>
+            <a href="/discord" class="nav-item">Discord</a>
+        </div>
+    </aside>
+    <div class="main-content">
+        <header class="header">
+            <div class="header-left">
+                <div class="logo-box"><img src="/logo.png" alt="Logo EB"></div>
+                <span class="header-title">Treino</span>
+            </div>
+            <div class="header-right">
+                <div class="user-info">
+                    <div class="user-avatar-sm" id="avatar-initials">NJ</div>
+                    <span class="user-name-sm">Olá, <span id="header-name">Carregando</span></span>
+                </div>
+                <button class="btn-logout" onclick="window.location.href='/auth/logout'">Sair</button>
+            </div>
+        </header>
+        <main class="dashboard-body">
+            <div class="welcome-text">Agendamento</div>
+            <h1 class="page-title">Treino</h1>
+            <div class="card" id="admin-treino-form" style="max-width: 600px;">
+                <h2 style="margin-bottom: 20px; color: var(--accent-gold);">Criar Novo Treino</h2>
+                <form id="form-criar-treino">
+                    <div class="form-group">
+                        <label class="form-label">Código do Servidor</label>
+                        <input type="text" id="treino-server" class="form-input" placeholder="Ex: 8a7b-4c2d" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Categoria</label>
+                        <select id="treino-cat" class="form-select" required>
+                            <option value="">Selecione...</option>
+                            <option value="Praças">Praças</option>
+                            <option value="Graduados">Graduados</option>
+                            <option value="Praças Especiais">Praças Especiais</option>
+                            <option value="Oficiais Subalternos">Oficiais Subalternos</option>
+                            <option value="Oficiais Intermediários">Oficiais Intermediários</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Data e Hora</label>
+                        <input type="datetime-local" id="treino-time" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Instruções</label>
+                        <input type="text" id="treino-inst" class="form-input" placeholder="Ex: Entrar na sala de espera do Discord" required>
+                    </div>
+                    <button type="submit" class="btn-submit">Criar Treino</button>
+                </form>
+            </div>
+            <div id="lista-treinos" style="max-width: 800px;">
+                <p style="color: var(--text-muted);">Carregando treinos...</p>
+            </div>
+        </main>
+    </div>
+    <script>
+        let currentUser = null;
+        async function init() {
+            try {
+                const res = await fetch('/api/me');
+                if (!res.ok) throw new Error('Não autenticado');
+                currentUser = await res.json();
+                document.getElementById('header-name').textContent = currentUser.name;
+                if (currentUser.avatarUrl) document.getElementById('avatar-initials').innerHTML = `<img src="${currentUser.avatarUrl}">`;
+                if (currentUser.rankId >= 100) {
+                    document.getElementById('admin-treino-form').style.display = 'block';
+                }
+                carregarTreinos();
+            } catch (error) { window.location.href = '/'; }
+        }
+        async function carregarTreinos() {
+            try {
+                const res = await fetch('/api/treinos');
+                const treinos = await res.json();
+                const container = document.getElementById('lista-treinos');
+                if (treinos.length === 0) { container.innerHTML = '<p style="color: var(--text-muted);">Nenhum treino agendado.</p>'; return; }
+                container.innerHTML = '';
+                treinos.forEach(t => {
+                    const dataFormatada = new Date(t.time).toLocaleString('pt-BR');
+                    const jaConfirmou = t.confirmados.includes(currentUser.name);
+                    container.innerHTML += `
+                        <div class="treino-card">
+                            <div class="treino-header">
+                                <span class="treino-title">${t.category}</span>
+                                <span style="color: var(--text-muted); font-size: 0.9rem;">${dataFormatada}</span>
+                            </div>
+                            <div class="treino-info">Código do Servidor: <strong>${t.serverCode}</strong></div>
+                            <div class="treino-info">Criado por: ${t.criadoPor}</div>
+                            <div class="treino-instrucoes">${t.instructions}</div>
+                            <div class="treino-actions">
+                                <span class="confirmados-count">Confirmados: ${t.confirmados.length}</span>
+                                <button class="btn-submit btn-small" onclick="confirmarPresenca(${t.id})" ${jaConfirmou ? 'disabled style="opacity: 0.5;"' : ''}>
+                                    ${jaConfirmou ? 'Presença Confirmada' : 'Confirmar Presença'}
+                                </button>
+                            </div>
+                        </div>`;
+                });
+            } catch (error) {}
+        }
+        document.getElementById('form-criar-treino')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const serverCode = document.getElementById('treino-server').value;
+            const category = document.getElementById('treino-cat').value;
+            const time = document.getElementById('treino-time').value;
+            const instructions = document.getElementById('treino-inst').value;
+            try {
+                const res = await fetch('/api/treinos', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ serverCode, category, time, instructions })
+                });
+                if (res.ok) { alert('Treino criado com sucesso!'); document.getElementById('form-criar-treino').reset(); carregarTreinos(); }
+            } catch (err) {}
+        });
+        async function confirmarPresenca(id) {
+            try {
+                const res = await fetch(`/api/treinos/${id}/confirmar`, { method: 'POST' });
+                if (res.ok) carregarTreinos();
+            } catch (err) {}
+        }
+        init();
+    </script>
+</body>
+</html>
