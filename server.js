@@ -17,6 +17,9 @@ const ROBLOX_API_KEY = process.env.ROBLOX_API_KEY;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://luis12e3672_db_user:0pVm5oUDTPdEeGYG@ebdobiel.ghuwtcm.mongodb.net/ebdobiel?retryWrites=true&w=majority';
 
 let treinosDB = [];
+let cargosCache = { data: null, timestamp: 0 };
+let userRankCache = {};
+const CACHE_TTL = 10 * 60 * 1000;
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -41,6 +44,97 @@ app.use((req, res, next) => {
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+
+async function getGroupRoles() {
+    const now = Date.now();
+    if (cargosCache.data && (now - cargosCache.timestamp) < CACHE_TTL) {
+        return cargosCache.data;
+    }
+
+    try {
+        const response = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Accept': 'application/json'
+            },
+            timeout: 8000
+        });
+        if (response.data && response.data.roles) {
+            cargosCache = { data: response.data.roles, timestamp: now };
+            return response.data.roles;
+        }
+    } catch (err) {
+        if (ROBLOX_API_KEY) {
+            try {
+                const cloudRes = await axios.get(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/roles`, {
+                    headers: { 'x-api-key': ROBLOX_API_KEY },
+                    timeout: 8000
+                });
+                const roles = (cloudRes.data.groupRoles || cloudRes.data.roles || []).map(r => ({
+                    id: parseInt(r.id || r.path.split('/').pop()),
+                    name: r.displayName || r.name,
+                    rank: r.rank,
+                    memberCount: r.memberCount || 0
+                }));
+                if (roles.length > 0) {
+                    cargosCache = { data: roles, timestamp: now };
+                    return roles;
+                }
+            } catch (cloudErr) {}
+        }
+        if (cargosCache.data) return cargosCache.data;
+        throw err;
+    }
+}
+
+async function getUserRank(userId) {
+    const now = Date.now();
+    if (userRankCache[userId] && (now - userRankCache[userId].timestamp) < CACHE_TTL) {
+        return userRankCache[userId];
+    }
+
+    if (ROBLOX_API_KEY) {
+        try {
+            const cloudRes = await axios.get(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${userId}`, {
+                headers: { 'x-api-key': ROBLOX_API_KEY },
+                timeout: 8000
+            });
+            if (cloudRes.data && cloudRes.data.role) {
+                const roleId = cloudRes.data.role.split('/').pop();
+                const roles = await getGroupRoles();
+                const roleInfo = roles.find(r => r.id.toString() === roleId);
+                if (roleInfo) {
+                    const result = { rank: roleInfo.name, rankId: roleInfo.rank, timestamp: now };
+                    userRankCache[userId] = result;
+                    return result;
+                }
+            }
+        } catch (err) {}
+    }
+
+    try {
+        const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${userId}/groups/roles`, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Accept': 'application/json'
+            },
+            timeout: 8000
+        });
+        const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
+        if (groupInfo) {
+            const result = { rank: groupInfo.role.name, rankId: groupInfo.role.rank, timestamp: now };
+            userRankCache[userId] = result;
+            return result;
+        } else {
+            const result = { rank: 'Não está no grupo', rankId: 0, timestamp: now };
+            userRankCache[userId] = result;
+            return result;
+        }
+    } catch (err) {
+        if (userRankCache[userId]) return userRankCache[userId];
+        return { rank: 'Sem patente', rankId: 0, timestamp: now };
+    }
+}
 
 app.get('/auth/roblox', (req, res) => {
     req.session.oauthState = Math.random().toString(36).substring(2, 15);
@@ -88,37 +182,21 @@ app.get('/api/me', async (req, res) => {
     if (req.session && req.session.user) {
         const user = { ...req.session.user };
         user.avatarUrl = null;
-        user.rank = 'Não está no grupo';
-        user.rankId = 0;
         
         try {
-            const thumbRes = await axios.get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user.id}&size=420x420&format=Png&isCircular=true`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+            const thumbRes = await axios.get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user.id}&size=420x420&format=Png&isCircular=true`, {
+                headers: { 'User-Agent': 'Mozilla/5.0' },
+                timeout: 8000
+            });
             if (thumbRes.data && thumbRes.data.data && thumbRes.data.data.length > 0) {
                 user.avatarUrl = thumbRes.data.data[0].imageUrl;
             }
-        } catch (err) { console.log('Erro avatar:', err.message); }
+        } catch (err) {}
 
-        try {
-            const cloudRes = await axios.get(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${user.id}`, { headers: { 'x-api-key': ROBLOX_API_KEY } });
-            if (cloudRes.data && cloudRes.data.role) {
-                const roleId = cloudRes.data.role.split('/').pop(); 
-                const rolesRes = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-                const roleInfo = rolesRes.data.roles.find(r => r.id.toString() === roleId);
-                if (roleInfo) {
-                    user.rank = roleInfo.name;
-                    user.rankId = roleInfo.rank;
-                }
-            }
-        } catch (err) {
-            try {
-                const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-                const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
-                if (groupInfo) {
-                    user.rank = groupInfo.role.name;
-                    user.rankId = groupInfo.role.rank;
-                }
-            } catch (err2) { user.rank = 'Erro no Roblox'; }
-        }
+        const rankData = await getUserRank(user.id);
+        user.rank = rankData.rank;
+        user.rankId = rankData.rankId;
+
         res.json(user);
     } else {
         res.status(401).json({ error: 'Não autenticado' });
@@ -126,6 +204,7 @@ app.get('/api/me', async (req, res) => {
 });
 
 app.get('/api/treinos', (req, res) => res.json(treinosDB));
+
 app.post('/api/treinos', (req, res) => {
     if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
     const { serverCode, category, time, instructions } = req.body;
@@ -133,20 +212,25 @@ app.post('/api/treinos', (req, res) => {
     treinosDB.push(novoTreino);
     res.json({ success: true, treino: novoTreino });
 });
+
 app.post('/api/treinos/:id/confirmar', (req, res) => {
     if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
     const treino = treinosDB.find(t => t.id == req.params.id);
     if (treino) {
         if (!treino.confirmados.includes(req.session.user.name)) treino.confirmados.push(req.session.user.name);
         res.json({ success: true });
-    } else { res.status(404).json({ error: 'Treino não encontrado' }); }
+    } else {
+        res.status(404).json({ error: 'Treino não encontrado' });
+    }
 });
 
 app.get('/api/roblox/cargos', async (req, res) => {
     try {
-        const response = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-        res.json(response.data.roles);
-    } catch (error) { res.status(500).json({ error: 'Erro ao buscar cargos.' }); }
+        const roles = await getGroupRoles();
+        res.json(roles);
+    } catch (error) {
+        res.status(500).json({ error: 'Erro ao buscar cargos.' });
+    }
 });
 
 app.post('/api/roblox/entregar-patente', async (req, res) => {
@@ -154,8 +238,11 @@ app.post('/api/roblox/entregar-patente', async (req, res) => {
     const { robloxIdAlvo, roleId } = req.body;
     try {
         await axios.patch(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${robloxIdAlvo}`, { role: `groups/${GROUP_ID}/roles/${roleId}` }, { headers: { 'x-api-key': ROBLOX_API_KEY, 'Content-Type': 'application/json' } });
+        delete userRankCache[robloxIdAlvo];
         res.json({ success: true, message: 'Patente entregue com sucesso!' });
-    } catch (error) { res.status(500).json({ error: 'Falha ao entregar.' }); }
+    } catch (error) {
+        res.status(500).json({ error: 'Falha ao entregar.' });
+    }
 });
 
 app.post('/api/roblox/aceitar-membro', async (req, res) => {
@@ -163,16 +250,19 @@ app.post('/api/roblox/aceitar-membro', async (req, res) => {
     const { robloxId, roleId } = req.body;
     try {
         await axios.post(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships`, { user: `users/${robloxId}`, role: `groups/${GROUP_ID}/roles/${roleId}` }, { headers: { 'x-api-key': ROBLOX_API_KEY, 'Content-Type': 'application/json' } });
+        delete userRankCache[robloxId];
         res.json({ success: true, message: 'Membro aceito!' });
     } catch (error) {
         try {
             await axios.patch(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${robloxId}`, { role: `groups/${GROUP_ID}/roles/${roleId}` }, { headers: { 'x-api-key': ROBLOX_API_KEY, 'Content-Type': 'application/json' } });
+            delete userRankCache[robloxId];
             res.json({ success: true, message: 'Cargo atualizado!' });
-        } catch (err2) { res.status(500).json({ error: 'Erro ao adicionar membro.' }); }
+        } catch (err2) {
+            res.status(500).json({ error: 'Erro ao adicionar membro.' });
+        }
     }
 });
 
-// ROTAS DAS PÁGINAS
 const sendPage = (page) => (req, res) => {
     if (!req.session || !req.session.user) return res.redirect('/');
     res.sendFile(path.join(__dirname, 'public', page));
@@ -191,4 +281,6 @@ app.get('/manutencao', (req, res) => res.sendFile(path.join(__dirname, 'public',
 app.get('/privacidade', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacidade.html')));
 app.get('/termos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'termos.html')));
 
-app.listen(PORT, () => { console.log(`Servidor rodando na porta ${PORT}`); });
+app.listen(PORT, () => {
+    console.log(`Servidor rodando na porta ${PORT}`);
+});
