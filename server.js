@@ -172,13 +172,13 @@ app.post('/api/roblox/aceitar-membro', async (req, res) => {
     }
 });
 
-// ROTAS DAS PÁGINAS HTML
+// ROTAS DAS PÁGINAS
 const sendPage = (page) => (req, res) => {
     if (!req.session || !req.session.user) return res.redirect('/');
     res.sendFile(path.join(__dirname, 'public', page));
 };
 
-app.get('/inicio', sendPage('dashboard.html'));
+app.get('/inicio', sendPage('inicio.html'));
 app.get('/sincronizar', sendPage('sincronizar.html'));
 app.get('/regras', sendPage('regras.html'));
 app.get('/alistamento', sendPage('alistamento.html'));
