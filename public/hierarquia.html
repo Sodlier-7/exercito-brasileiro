@@ -133,7 +133,7 @@
                     cargosDaCat.sort((a, b) => b.rank - a.rank);
                     let html = `<div class="hierarquia-grupo ${cat.classe}"><div class="hierarquia-titulo">${cat.nome}</div><div class="hierarquia-cards">`;
                     cargosDaCat.forEach(cargo => {
-                        html += `<div class="cargo-card"><div class="cargo-numero">${cargo.rank}</div><div class="cargo-info"><span class="cargo-nome">${cargo.name}</span><span class="cargo-membros">${cargo.memberCount} membro(s)</span></div></div>`;
+                        html += `<div class="cargo-card"><div class="cargo-numero">${cargo.rank + 1}</div><div class="cargo-info"><span class="cargo-nome">${cargo.name}</span><span class="cargo-membros">${cargo.memberCount} membro(s)</span></div></div>`;
                     });
                     html += `</div></div>`;
                     container.innerHTML += html;
