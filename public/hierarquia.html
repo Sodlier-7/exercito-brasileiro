@@ -38,7 +38,7 @@
         .hierarquia-titulo::before { content: ''; display: block; width: 8px; height: 8px; border-radius: 50%; background-color: currentColor; }
         .hierarquia-cards { display: flex; flex-direction: column; gap: 8px; }
         .cargo-card { background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 12px 16px; width: 100%; max-width: 500px; display: flex; align-items: center; gap: 12px; }
-        .cargo-numero { background-color: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; color: var(--text-light); }
+        .cargo-numero { background-color: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); width: 36px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; color: var(--text-light); }
         .cargo-info { display: flex; flex-direction: column; }
         .cargo-nome { font-weight: 600; font-size: 0.9rem; color: var(--text-light); }
         .cargo-membros { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
@@ -114,26 +114,26 @@
                 const cargos = await res.json();
                 const container = document.getElementById('hierarquia-container');
                 const categorias = [
-                    { nome: '[ADM-G] Administração Geral', min: 249, max: 255, classe: 'cat-adm-geral' },
-                    { nome: '[AL-ES] Alto Escalão', min: 35, max: 36, classe: 'cat-alto-escalao' },
-                    { nome: '[ADM] Administração', min: 25, max: 34, classe: 'cat-administracao' },
-                    { nome: '[GEN] Generais', min: 21, max: 24, classe: 'cat-general' },
-                    { nome: '[GOV] Governo', min: 17, max: 20, classe: 'cat-governo' },
-                    { nome: '[OF-SP] Oficiais Superiores', min: 13, max: 15, classe: 'cat-oficial-superior' },
-                    { nome: '[OF-IN] Oficiais Intermediários', min: 12, max: 12, classe: 'cat-oficial-intermediario' },
-                    { nome: '[OF-SB] Oficiais Subalternos', min: 9, max: 11, classe: 'cat-oficial-subalterno' },
-                    { nome: '[PR-ES] Praças Especiais', min: 8, max: 8, classe: 'cat-praca-especial' },
-                    { nome: '[GD] Graduados', min: 4, max: 7, classe: 'cat-graduado' },
-                    { nome: '[PR] Praças', min: 1, max: 3, classe: 'cat-praca' }
+                    { nome: '[ADM-G] Administração Geral', min: 250, max: 256, classe: 'cat-adm-geral' },
+                    { nome: '[AL-ES] Alto Escalão', min: 36, max: 37, classe: 'cat-alto-escalao' },
+                    { nome: '[ADM] Administração', min: 26, max: 35, classe: 'cat-administracao' },
+                    { nome: '[GEN] Generais', min: 22, max: 25, classe: 'cat-general' },
+                    { nome: '[GOV] Governo', min: 18, max: 21, classe: 'cat-governo' },
+                    { nome: '[OF-SP] Oficiais Superiores', min: 14, max: 16, classe: 'cat-oficial-superior' },
+                    { nome: '[OF-IN] Oficiais Intermediários', min: 13, max: 13, classe: 'cat-oficial-intermediario' },
+                    { nome: '[OF-SB] Oficiais Subalternos', min: 10, max: 12, classe: 'cat-oficial-subalterno' },
+                    { nome: '[PR-ES] Praças Especiais', min: 9, max: 9, classe: 'cat-praca-especial' },
+                    { nome: '[GD] Graduados', min: 5, max: 8, classe: 'cat-graduado' },
+                    { nome: '[PR] Praças', min: 2, max: 4, classe: 'cat-praca' }
                 ];
                 container.innerHTML = '';
                 categorias.forEach(cat => {
-                    const cargosDaCat = cargos.filter(c => c.rank >= cat.min && c.rank <= cat.max);
+                    const cargosDaCat = cargos.filter(c => c.rank >= cat.min && c.rank <= cat.max && c.rank >= 2);
                     if (cargosDaCat.length === 0) return;
                     cargosDaCat.sort((a, b) => b.rank - a.rank);
                     let html = `<div class="hierarquia-grupo ${cat.classe}"><div class="hierarquia-titulo">${cat.nome}</div><div class="hierarquia-cards">`;
                     cargosDaCat.forEach(cargo => {
-                        html += `<div class="cargo-card"><div class="cargo-numero">${cargo.rank + 1}</div><div class="cargo-info"><span class="cargo-nome">${cargo.name}</span><span class="cargo-membros">${cargo.memberCount} membro(s)</span></div></div>`;
+                        html += `<div class="cargo-card"><div class="cargo-numero">${cargo.rank}</div><div class="cargo-info"><span class="cargo-nome">${cargo.name}</span><span class="cargo-membros">${cargo.memberCount} membro(s)</span></div></div>`;
                     });
                     html += `</div></div>`;
                     container.innerHTML += html;
