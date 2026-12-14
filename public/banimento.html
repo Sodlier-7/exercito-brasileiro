@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>EB · Banimento</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
+        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; }
+        .sidebar-section { margin-bottom: 24px; }
+        .sidebar-text { color: var(--text-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 0 24px; margin-bottom: 8px; }
+        .nav-item { display: block; padding: 10px 24px; color: var(--text-light); text-decoration: none; font-size: 0.95rem; transition: all 0.2s; border-left: 3px solid transparent; }
+        .nav-item:hover { background-color: rgba(227, 184, 84, 0.05); }
+        .nav-item.active { color: var(--accent-gold); background-color: rgba(227, 184, 84, 0.1); border-left-color: var(--accent-gold); font-weight: 600; }
+        .main-content { flex: 1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid var(--border-subtle); background-color: var(--bg-dark); }
+        .header-left { display: flex; align-items: center; gap: 16px; }
+        .logo-box { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+        .logo-box img { width: 100%; height: 100%; object-fit: contain; }
+        .header-title { font-weight: 700; font-size: 1.2rem; }
+        .header-right { display: flex; align-items: center; gap: 16px; }
+        .user-info { display: flex; align-items: center; gap: 12px; }
+        .user-avatar-sm { width: 36px; height: 36px; border-radius: 50%; background-color: var(--accent-gold); color: var(--bg-dark); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1rem; overflow: hidden; }
+        .user-avatar-sm img { width: 100%; height: 100%; object-fit: cover; }
+        .user-name-sm { font-size: 0.95rem; color: var(--text-muted); }
+        .user-name-sm span { color: var(--text-light); font-weight: 600; }
+        .btn-logout { background-color: var(--btn-dark); color: var(--text-light); border: 1px solid var(--border-subtle); padding: 8px 20px; border-radius: 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-logout:hover { background-color: #353f2f; }
+        .dashboard-body { padding: 40px 48px; flex: 1; overflow-y: auto; }
+        .welcome-text { color: var(--accent-gold); font-weight: 700; font-size: 0.85rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+        .page-title { font-family: 'Anton', sans-serif; font-size: 3.5rem; text-transform: uppercase; color: var(--text-light); margin-bottom: 32px; line-height: 1; }
+        .card { background-color: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; }
+        .form-group { margin-bottom: 20px; }
+        .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
+        .form-input, .form-textarea { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
+        .form-input:focus, .form-textarea:focus { outline: none; border-color: var(--accent-gold); }
+        .form-textarea { min-height: 100px; resize: vertical; }
+        .btn-submit { background-color: #ef4444; color: var(--text-light); border: none; padding: 14px 32px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 12px; }
+        .btn-submit:hover { background-color: #dc2626; transform: translateY(-2px); }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-section">
+            <div class="sidebar-text">Entrada</div>
+            <a href="/inicio" class="nav-item">Início</a>
+            <a href="/sincronizar" class="nav-item">Sincronizar</a>
+            <a href="/regras" class="nav-item">Regras</a>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Militar</div>
+            <a href="/alistamento" class="nav-item">Alistamento</a>
+            <a href="/entregar" class="nav-item">Entregar</a>
+            <a href="/treino" class="nav-item">Treino</a>
+            <a href="/hierarquia" class="nav-item">Hierarquia</a>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Punições</div>
+            <a href="/rebaixamentos" class="nav-item">Rebaixamentos</a>
+            <a href="/exilio" class="nav-item">Exílio</a>
+            <a href="/exilio-permanente" class="nav-item">Exílio Permanente</a>
+            <a href="/banimento" class="nav-item active">Banimento</a>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Informações</div>
+            <a href="/discord" class="nav-item">Discord</a>
+        </div>
+    </aside>
+    <div class="main-content">
+        <header class="header">
+            <div class="header-left">
+                <div class="logo-box"><img src="/logo.png" alt="Logo EB"></div>
+                <span class="header-title">Banimento</span>
+            </div>
+            <div class="header-right">
+                <div class="user-info">
+                    <div class="user-avatar-sm" id="avatar-initials">NJ</div>
+                    <span class="user-name-sm">Olá, <span id="header-name">Carregando</span></span>
+                </div>
+                <button class="btn-logout" onclick="window.location.href='/auth/logout'">Sair</button>
+            </div>
+        </header>
+        <main class="dashboard-body">
+            <div class="welcome-text">Punições</div>
+            <h1 class="page-title">Banimento</h1>
+            <div class="card" style="max-width: 600px;">
+                <p style="color: var(--text-muted); margin-bottom: 24px;">Registro de banimentos conforme o regulamento. Aplica a punição no Discord e/ou Roblox.</p>
+                <form id="form-banimento">
+                    <div class="form-group">
+                        <label class="form-label">ID do Discord do Punido</label>
+                        <input type="text" id="ban-discord" class="form-input" placeholder="Ex: 123456789012345678" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">ID do Roblox (opcional)</label>
+                        <input type="number" id="ban-roblox" class="form-input" placeholder="Ex: 11011033339">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Motivo / Artigo do Regulamento</label>
+                        <textarea id="ban-motivo" class="form-textarea" placeholder="Ex: Art. 40 - conduta inapropriada" required></textarea>
+                    </div>
+                    <button type="submit" class="btn-submit">Aplicar Banimento</button>
+                </form>
+            </div>
+        </main>
+    </div>
+    <script>
+        async function init() {
+            try {
+                const res = await fetch('/api/me');
+                if (!res.ok) throw new Error('Não autenticado');
+                const user = await res.json();
+                document.getElementById('header-name').textContent = user.name;
+                if (user.avatarUrl) document.getElementById('avatar-initials').innerHTML = `<img src="${user.avatarUrl}">`;
+                if (!user.isAdmin) { window.location.href = '/inicio'; return; }
+            } catch (error) { window.location.href = '/'; }
+        }
+        document.getElementById('form-banimento')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const discordId = document.getElementById('ban-discord').value;
+            const robloxId = document.getElementById('ban-roblox').value;
+            const motivo = document.getElementById('ban-motivo').value;
+            try {
+                const res = await fetch('/api/admin/banir', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ discordId, robloxId, motivo })
+                });
+                const data = await res.json();
+                if (res.ok) { alert(data.message); document.getElementById('form-banimento').reset(); }
+                else { alert('Erro: ' + data.error); }
+            } catch (err) { alert('Erro de conexão.'); }
+        });
+        init();
+    </script>
+</body>
+</html>
