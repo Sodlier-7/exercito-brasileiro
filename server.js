@@ -12,6 +12,12 @@ const REDIRECT_URI = 'https://ebdobiel.onrender.com/auth/roblox/callback';
 const GROUP_ID = '149780285';
 const IS_MAINTENANCE = process.env.MANUTENCAO === 'true';
 
+// Array em memória para salvar os treinos
+let treinosDB = [];
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
 app.use(session({
     secret: process.env.SESSION_SECRET || 'chave-super-secreta-troque-isso',
     resave: false,
@@ -21,15 +27,12 @@ app.use(session({
 
 app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-
     if (IS_MAINTENANCE && req.path !== '/manutencao' && !req.path.startsWith('/logo.png')) {
         return res.redirect('/manutencao');
     }
-    
     if (!IS_MAINTENANCE && req.path === '/manutencao') {
         return res.redirect('/');
     }
-
     next();
 });
 
@@ -96,9 +99,11 @@ app.get('/api/me', async (req, res) => {
             const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`);
             const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
             user.rank = groupInfo ? groupInfo.role.name : 'Sem patente';
+            user.rankId = groupInfo ? groupInfo.role.rank : 0; // Guarda a numeração da patente para saber quem pode criar treinos
         } catch (err) {
             user.avatarUrl = null;
             user.rank = 'Erro ao carregar';
+            user.rankId = 0;
         }
 
         res.json(user);
@@ -107,14 +112,51 @@ app.get('/api/me', async (req, res) => {
     }
 });
 
+// Rotas de Treino
+app.get('/api/treinos', (req, res) => {
+    res.json(treinosDB);
+});
+
+app.post('/api/treinos', (req, res) => {
+    if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
+    
+    const { serverCode, category, time, instructions } = req.body;
+    
+    const novoTreino = {
+        id: Date.now(),
+        serverCode,
+        category,
+        time,
+        instructions,
+        criadoPor: req.session.user.name,
+        confirmados: []
+    };
+    
+    treinosDB.push(novoTreino);
+    res.json({ success: true, treino: novoTreino });
+});
+
+app.post('/api/treinos/:id/confirmar', (req, res) => {
+    if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
+    
+    const treino = treinosDB.find(t => t.id == req.params.id);
+    if (treino) {
+        const nome = req.session.user.name;
+        if (!treino.confirmados.includes(nome)) {
+            treino.confirmados.push(nome);
+        }
+        res.json({ success: true });
+    } else {
+        res.status(404).json({ error: 'Treino não encontrado' });
+    }
+});
+
 app.get('/manutencao', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'manutencao.html'));
 });
 
 app.get('/dashboard', (req, res) => {
-    if (!req.session || !req.session.user) {
-        return res.redirect('/');
-    }
+    if (!req.session || !req.session.user) return res.redirect('/');
     res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
 });
 
