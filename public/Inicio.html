@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EB · Início</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* COLE TODO O SEU CSS AQUI (O MESMO QUE JÁ ESTAMOS USANDO) */
+        :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
+        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; }
+        .sidebar-section { margin-bottom: 24px; }
+        .sidebar-text { color: var(--text-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 0 24px; margin-bottom: 8px; }
+        .nav-item { display: block; padding: 10px 24px; color: var(--text-light); text-decoration: none; font-size: 0.95rem; transition: all 0.2s; border-left: 3px solid transparent; }
+        .nav-item:hover { background-color: rgba(227, 184, 84, 0.05); }
+        .nav-item.active { color: var(--accent-gold); background-color: rgba(227, 184, 84, 0.1); border-left-color: var(--accent-gold); font-weight: 600; }
+        .main-content { flex: 1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid var(--border-subtle); background-color: var(--bg-dark); }
+        .header-left { display: flex; align-items: center; gap: 16px; }
+        .logo-box { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+        .logo-box img { width: 100%; height: 100%; object-fit: contain; }
+        .header-title { font-weight: 700; font-size: 1.2rem; }
+        .header-right { display: flex; align-items: center; gap: 16px; }
+        .user-info { display: flex; align-items: center; gap: 12px; }
+        .user-avatar-sm { width: 36px; height: 36px; border-radius: 50%; background-color: var(--accent-gold); color: var(--bg-dark); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1rem; overflow: hidden; }
+        .user-avatar-sm img { width: 100%; height: 100%; object-fit: cover; }
+        .user-name-sm { font-size: 0.95rem; color: var(--text-muted); }
+        .user-name-sm span { color: var(--text-light); font-weight: 600; }
+        .btn-logout { background-color: var(--btn-dark); color: var(--text-light); border: 1px solid var(--border-subtle); padding: 8px 20px; border-radius: 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-logout:hover { background-color: #353f2f; }
+        .dashboard-body { padding: 40px 48px; flex: 1; overflow-y: auto; }
+        .welcome-text { color: var(--accent-gold); font-weight: 700; font-size: 0.85rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+        .page-title { font-family: 'Anton', sans-serif; font-size: 3.5rem; text-transform: uppercase; color: var(--text-light); margin-bottom: 32px; line-height: 1; }
+        .grid-container { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .card { background-color: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; }
+        .profile-card { align-items: center; text-align: center; }
+        .avatar-large { width: 100px; height: 100px; border-radius: 50%; border: 3px solid var(--accent-gold); background-color: var(--bg-card); color: var(--accent-gold); display: flex; align-items: center; justify-content: center; font-size: 2.5rem; font-weight: 700; margin-bottom: 20px; overflow: hidden; }
+        .avatar-large img { width: 100%; height: 100%; object-fit: cover; }
+        .label-small { color: var(--accent-gold); font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+        .nickname { font-size: 1.5rem; font-weight: 700; color: var(--text-light); margin-bottom: 24px; }
+        .divider { width: 60%; height: 1px; background-color: var(--border-subtle); margin: 0 auto 24px auto; }
+        .id-value { font-size: 1.2rem; font-weight: 400; color: var(--text-light); letter-spacing: 1px; margin-bottom: 24px; }
+        .rank-value-display { font-size: 1.1rem; font-weight: 600; color: var(--accent-gold); }
+        .rank-inner { background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); border-radius: 12px; flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px; margin-top: 12px; }
+        .rank-text { color: var(--text-light); font-weight: 700; font-size: 1.5rem; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <!-- BARRA LATERAL (Mudei para links <a href=""> reais) -->
+    <aside class="sidebar">
+        <div class="sidebar-section">
+            <div class="sidebar-text">Entrada</div>
+            <a href="/inicio" class="nav-item active">Início</a>
+            <a href="/sincronizar" class="nav-item">Sincronizar</a>
+            <a href="/regras" class="nav-item">Regras</a>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Militar</div>
+            <a href="/alistamento" class="nav-item">Alistamento</a>
+            <a href="/entregar" class="nav-item">Entregar</a>
+            <a href="/treino" class="nav-item">Treino</a>
+            <a href="/hierarquia" class="nav-item">Hierarquia</a>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-text">Informações</div>
+            <a href="/discord" class="nav-item">Discord</a>
+        </div>
+    </aside>
+
+    <div class="main-content">
+        <header class="header">
+            <div class="header-left">
+                <div class="logo-box"><img src="/logo.png" alt="Logo EB"></div>
+                <span class="header-title">Início</span>
+            </div>
+            <div class="header-right">
+                <div class="user-info">
+                    <div class="user-avatar-sm" id="avatar-initials">NJ</div>
+                    <span class="user-name-sm">Olá, <span id="header-name">Carregando</span></span>
+                </div>
+                <button class="btn-logout" onclick="window.location.href='/auth/logout'">Sair</button>
+            </div>
+        </header>
+
+        <main class="dashboard-body">
+            <div class="welcome-text">Bem-vindo de volta</div>
+            <h1 class="page-title">Seu perfil</h1>
+            <div class="grid-container">
+                <div class="card profile-card">
+                    <div class="avatar-large" id="main-avatar">RE</div>
+                    <div class="label-small">Nick</div>
+                    <div class="nickname" id="main-name">Carregando...</div>
+                    <div class="divider"></div>
+                    <div class="label-small">ID do Roblox</div>
+                    <div class="id-value" id="main-id">0000000000</div>
+                    <div class="divider"></div>
+                    <div class="label-small">Patente</div>
+                    <div class="rank-value-display" id="main-rank">Carregando...</div>
+                </div>
+                <div class="card">
+                    <div class="label-small">Informações Adicionais</div>
+                    <div class="rank-inner">
+                        <span class="rank-text" id="extra-info">Área em construção</span>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        async function carregarPerfil() {
+            try {
+                const response = await fetch('/api/me');
+                if (!response.ok) throw new Error('Não autenticado');
+                const user = await response.json();
+                
+                document.getElementById('header-name').textContent = user.name || 'Jogador';
+                document.getElementById('main-name').textContent = user.name || 'Jogador';
+                document.getElementById('main-id').textContent = user.id || '0000000000';
+                document.getElementById('main-rank').textContent = user.rank || 'Sem patente';
+
+                if (user.avatarUrl) {
+                    document.getElementById('avatar-initials').innerHTML = `<img src="${user.avatarUrl}">`;
+                    document.getElementById('main-avatar').innerHTML = `<img src="${user.avatarUrl}">`;
+                }
+            } catch (error) { window.location.href = '/'; }
+        }
+        carregarPerfil();
+    </script>
+</body>
+</html>
