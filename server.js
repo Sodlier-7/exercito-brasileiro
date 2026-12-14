@@ -12,7 +12,6 @@ const REDIRECT_URI = 'https://ebdobiel.onrender.com/auth/roblox/callback';
 const GROUP_ID = '149780285';
 const IS_MAINTENANCE = process.env.MANUTENCAO === 'true';
 
-// Array em memória para salvar os treinos
 let treinosDB = [];
 
 app.use(express.json());
@@ -89,21 +88,28 @@ app.get('/auth/logout', (req, res) => {
 app.get('/api/me', async (req, res) => {
     if (req.session && req.session.user) {
         const user = { ...req.session.user };
+        user.avatarUrl = null;
+        user.rank = 'Sem patente';
+        user.rankId = 0;
         
         try {
             const thumbRes = await axios.get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user.id}&size=420x420&format=Png&isCircular=true`);
             if (thumbRes.data && thumbRes.data.data && thumbRes.data.data.length > 0) {
                 user.avatarUrl = thumbRes.data.data[0].imageUrl;
             }
+        } catch (err) {
+            console.log('Erro ao buscar avatar:', err.message);
+        }
 
+        try {
             const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`);
             const groupInfo = groupRes.data.data.find(g => g.group.id.toString() === GROUP_ID);
-            user.rank = groupInfo ? groupInfo.role.name : 'Sem patente';
-            user.rankId = groupInfo ? groupInfo.role.rank : 0; // Guarda a numeração da patente para saber quem pode criar treinos
+            if (groupInfo) {
+                user.rank = groupInfo.role.name;
+                user.rankId = groupInfo.role.rank;
+            }
         } catch (err) {
-            user.avatarUrl = null;
-            user.rank = 'Erro ao carregar';
-            user.rankId = 0;
+            console.log('Erro ao buscar grupo:', err.message);
         }
 
         res.json(user);
@@ -112,7 +118,6 @@ app.get('/api/me', async (req, res) => {
     }
 });
 
-// Rotas de Treino
 app.get('/api/treinos', (req, res) => {
     res.json(treinosDB);
 });
