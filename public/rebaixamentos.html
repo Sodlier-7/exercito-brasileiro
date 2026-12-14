@@ -10,7 +10,7 @@
         :root { --bg-dark: #131711; --bg-sidebar: #1c2119; --bg-card: #1c2119; --bg-card-inner: #222a1e; --text-light: #f2ebd9; --text-muted: #9ca38f; --accent-gold: #e3b854; --accent-gold-hover: #d4a642; --btn-dark: #2a3325; --border-subtle: #333d2d; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; display: flex; }
-        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; }
+        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; padding: 24px 0; z-index: 100; overflow-y: auto; }
         .sidebar-section { margin-bottom: 24px; }
         .sidebar-text { color: var(--text-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 0 24px; margin-bottom: 8px; }
         .nav-item { display: block; padding: 10px 24px; color: var(--text-light); text-decoration: none; font-size: 0.95rem; transition: all 0.2s; border-left: 3px solid transparent; }
@@ -38,7 +38,8 @@
         .form-label { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; }
         .form-input, .form-select, .form-textarea { width: 100%; padding: 12px 16px; border-radius: 8px; background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle); color: var(--text-light); font-family: 'Inter', sans-serif; font-size: 1rem; }
         .form-input:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--accent-gold); }
-        .form-textarea { min-height: 100px; resize: vertical; }
+        .form-textarea { min-height: 80px; resize: vertical; }
+        .info-box { background-color: rgba(227, 184, 84, 0.08); border: 1px solid var(--accent-gold); border-radius: 8px; padding: 16px; margin-bottom: 20px; font-size: 0.9rem; color: var(--text-light); display: none; }
         .btn-submit { background-color: var(--accent-gold); color: var(--bg-dark); border: none; padding: 14px 32px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 12px; }
         .btn-submit:hover { background-color: var(--accent-gold-hover); transform: translateY(-2px); }
     </style>
@@ -85,11 +86,25 @@
             </div>
         </header>
         <main class="dashboard-body">
-            <div class="welcome-text">Punições</div>
+            <div class="welcome-text">Punições · Grau IV</div>
             <h1 class="page-title">Rebaixamentos</h1>
-            <div class="card" style="max-width: 600px;">
-                <p style="color: var(--text-muted); margin-bottom: 24px;">Aplique o rebaixamento de patente conforme o regulamento interno.</p>
+            <div class="card" style="max-width: 650px;">
+                <p style="color: var(--text-muted); margin-bottom: 24px;">Aplique o rebaixamento de patente conforme o Regulamento Disciplinar (Grau IV).</p>
                 <form id="form-rebaixamento">
+                    <div class="form-group">
+                        <label class="form-label">Base Punitiva (Regulamento)</label>
+                        <select id="reb-regra" class="form-select" required>
+                            <option value="">Selecione a regra...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Reincidência</label>
+                        <select id="reb-reincidencia" class="form-select" required>
+                            <option value="inicial">Punição Inicial</option>
+                            <option value="recorrente">Punição Recorrente</option>
+                        </select>
+                    </div>
+                    <div id="reb-info" class="info-box"></div>
                     <div class="form-group">
                         <label class="form-label">ID do Roblox do Militar</label>
                         <input type="number" id="reb-roblox" class="form-input" placeholder="Ex: 11011033339" required>
@@ -99,14 +114,14 @@
                         <input type="text" id="reb-discord" class="form-input" placeholder="Ex: 123456789012345678">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Nova Patente</label>
+                        <label class="form-label">Nova Patente (destino)</label>
                         <select id="reb-cargo" class="form-select" required>
                             <option value="">Carregando patentes...</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Motivo / Artigo do Regulamento</label>
-                        <textarea id="reb-motivo" class="form-textarea" placeholder="Ex: Art. 12, inciso II - desrespeito a superior" required></textarea>
+                        <label class="form-label">Observação / Motivo</label>
+                        <textarea id="reb-motivo" class="form-textarea" placeholder="Detalhes adicionais da aplicação..." required></textarea>
                     </div>
                     <button type="submit" class="btn-submit">Aplicar Rebaixamento</button>
                 </form>
@@ -114,6 +129,55 @@
         </main>
     </div>
     <script>
+        const bases = [
+            { c: 'R-07', d: 'Atingir o número de três alertas verbais (ao atingir 3, eles são zerados)', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'válido apenas para militares', paginas: ['exilio'] },
+            { c: 'R-08', d: 'Atingir o número de três advertências escritas (ao atingir 3, elas são zeradas)', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'válido apenas para militares', paginas: ['rebaixamentos', 'exilio'] },
+            { c: 'R-09', d: 'Recusar-se a utilizar o fardamento correto', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'válido apenas para militares', paginas: ['rebaixamentos'] },
+            { c: 'R-12', d: 'Postar conteúdo "NSFW" (conteúdo inapropriado)', ini: 'Mute (1 dia) e rebaixamento de uma patente', rec: 'Banimento (365 dias)', obs: 'válido para todos os jogadores', paginas: ['rebaixamentos', 'banimento'] },
+            { c: 'R-14', d: 'Demonstrar insuficiência para patente que ocupa', ini: 'Grau IV - Rebaixamento', rec: 'Grau IV - Rebaixamento', obs: 'válido apenas para militares', paginas: ['rebaixamentos'] },
+            { c: 'R-15', d: 'Acusar algum usuário, órgão ou divisão sem provas ou com evidências falsificadas', ini: 'Grau IV - Rebaixamento (duas patentes)', rec: 'Grau V - Demissão', obs: 'banimento de três dias para civis (válido para todos os jogadores)', paginas: ['rebaixamentos', 'exilio', 'banimento'] },
+            { c: 'R-16', d: 'Humilhar ou tratar com descaso qualquer usuário', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'banimento de três dias para civis (válido para todos os jogadores)', paginas: ['rebaixamentos', 'exilio', 'banimento'] },
+            { c: 'R-22', d: 'Mostrar parcialidade a favor de um dos lados ao lidar com uma denúncia ou assunto interno', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'válido apenas para militares', paginas: ['rebaixamentos', 'exilio'] },
+            { c: 'R-25', d: 'Inatividade por 15 dias (oficiais)', ini: 'Grau IV - Rebaixamento (Sub-Tenente)', rec: 'Grau IV - Rebaixamento (Sub-Tenente)', obs: 'também válido para inatividade parcial (válido apenas para oficiais)', paginas: ['rebaixamentos'] },
+            { c: 'R-26', d: 'Comportamento persistentemente agressivo, rude, irônico e debochado que seja ofensivo com qualquer usuário', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'válido para todos os jogadores', paginas: ['rebaixamentos'] },
+            { c: 'R-39', d: 'Afrontar, atacar ou desafiar um superior hierárquico', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'válido apenas para militares', paginas: ['rebaixamentos'] },
+            { c: 'R-40', d: 'Recusar-se a receber um alerta verbal e entrar em confronto com superior', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'válido apenas para militares', paginas: ['rebaixamentos'] },
+            { c: 'R-41', d: 'Realizar punições não autorizadas ou sem autonomia para tal', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'aplicar punição sem possuir os cargos ou autorizações (válido apenas para militares)', paginas: ['rebaixamentos'] },
+            { c: 'R-50', d: 'Ausência gramatical extrema', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'cometer diversos erros gramaticais (válido apenas para militares)', paginas: ['rebaixamentos'] },
+            { c: 'R-51', d: 'Ausência gramatical', ini: 'Grau II - Polichinelos (20 polichinelos)', rec: 'Grau IV - Rebaixamento', obs: 'cometer pequenos erros gramaticais (válido apenas para militares)', paginas: ['rebaixamentos'] },
+            { c: 'R-52', d: 'Abater membros da mesma organização militar, militar revolucionário ou civil sem justificativa', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'causar a morte de militares de forma intencional sem motivo válido (válido apenas para militares)', paginas: ['rebaixamentos'] },
+            { c: 'R-53', d: 'Abater civis durante uma atividade de recrutamento sem justificativa', ini: 'Grau III - Advertência escrita', rec: 'Grau IV - Rebaixamento', obs: 'causar a morte de civis de forma intencional sem motivo válido (válido para todos os jogadores)', paginas: ['rebaixamentos'] },
+            { c: 'R-57', d: 'Praticar a divulgação de conteúdos potencialmente sugestivos à sexualização', ini: 'Grau IV - Rebaixamento', rec: 'Grau V - Demissão', obs: 'válido para todos os jogadores; banimento de cinco dias no caso de civis', paginas: ['rebaixamentos', 'exilio', 'banimento'] }
+        ];
+
+        function popularRegras() {
+            const select = document.getElementById('reb-regra');
+            select.innerHTML = '<option value="">Selecione a regra...</option>';
+            bases.filter(b => b.paginas.includes('rebaixamentos')).forEach(b => {
+                select.innerHTML += `<option value="${b.c}">${b.c} - ${b.d}</option>`;
+            });
+        }
+
+        function atualizarInfo() {
+            const regraSel = document.getElementById('reb-regra').value;
+            const reinc = document.getElementById('reb-reincidencia').value;
+            const infoBox = document.getElementById('reb-info');
+            const regra = bases.find(b => b.c === regraSel);
+            if (!regra) { infoBox.style.display = 'none'; return; }
+            infoBox.style.display = 'block';
+            infoBox.innerHTML = `<strong>${regra.c}:</strong> ${regra.d}<br><strong>Punição (${reinc}):</strong> ${reinc === 'inicial' ? regra.ini : regra.rec}<br><em>Obs: ${regra.obs}</em>`;
+            if (regra.c === 'R-15') {
+                document.getElementById('reb-motivo').value = 'R-15 - Rebaixamento de 2 patentes (acusação sem provas/evidências falsas)';
+            } else if (regra.c === 'R-25') {
+                document.getElementById('reb-motivo').value = 'R-25 - Rebaixamento para Sub-Tenente (inatividade de 15 dias)';
+            } else {
+                document.getElementById('reb-motivo').value = `${regra.c} - ${reinc === 'inicial' ? regra.ini : regra.rec}`;
+            }
+        }
+
+        document.getElementById('reb-regra')?.addEventListener('change', atualizarInfo);
+        document.getElementById('reb-reincidencia')?.addEventListener('change', atualizarInfo);
+
         async function init() {
             try {
                 const res = await fetch('/api/me');
@@ -129,11 +193,14 @@
                 cargos.sort((a, b) => b.rank - a.rank).forEach(cargo => {
                     if (cargo.rank >= 2) select.innerHTML += `<option value="${cargo.id}">${cargo.name} (Nível ${cargo.rank})</option>`;
                 });
+                popularRegras();
             } catch (error) { window.location.href = '/'; }
         }
+
         document.getElementById('form-rebaixamento')?.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const robloxIdAlvo = document.getElementById('reb-roblox').value;
+            const regra = document.getElementById('reb-regra').value;
+            const robloxId = document.getElementById('reb-roblox').value;
             const discordId = document.getElementById('reb-discord').value;
             const roleId = document.getElementById('reb-cargo').value;
             const motivo = document.getElementById('reb-motivo').value;
@@ -141,13 +208,14 @@
                 const res = await fetch('/api/admin/rebaixar', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ robloxId: robloxIdAlvo, discordId, roleId, motivo })
+                    body: JSON.stringify({ robloxId, discordId, roleId, motivo, regra })
                 });
                 const data = await res.json();
-                if (res.ok) { alert(data.message); document.getElementById('form-rebaixamento').reset(); }
+                if (res.ok) { alert(data.message); document.getElementById('form-rebaixamento').reset(); document.getElementById('reb-info').style.display = 'none'; }
                 else { alert('Erro: ' + data.error); }
             } catch (err) { alert('Erro de conexão.'); }
         });
+
         init();
     </script>
 </body>
