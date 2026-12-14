@@ -64,6 +64,7 @@ async function getGroupRoles() {
             return response.data.roles;
         }
     } catch (err) {
+        console.log('Erro getGroupRoles público:', err.message);
         if (ROBLOX_API_KEY) {
             try {
                 const cloudRes = await axios.get(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/roles`, {
@@ -80,7 +81,9 @@ async function getGroupRoles() {
                     cargosCache = { data: roles, timestamp: now };
                     return roles;
                 }
-            } catch (cloudErr) {}
+            } catch (cloudErr) {
+                console.log('Erro getGroupRoles cloud:', cloudErr.message);
+            }
         }
         if (cargosCache.data) return cargosCache.data;
         throw err;
@@ -93,6 +96,27 @@ async function getUserRank(userId) {
         return userRankCache[userId];
     }
 
+    // 1. Tenta pela lista de membros do grupo (funciona de onde /roles funciona)
+    try {
+        const membersRes = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/users?limit=100&sortOrder=Asc`, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Accept': 'application/json'
+            },
+            timeout: 8000
+        });
+        const members = membersRes.data.data || [];
+        const found = members.find(m => m.user.userId.toString() === userId.toString());
+        if (found && found.role) {
+            const result = { rank: found.role.name, rankId: found.role.rank, timestamp: now };
+            userRankCache[userId] = result;
+            return result;
+        }
+    } catch (err) {
+        console.log('Erro membros do grupo:', err.message);
+    }
+
+    // 2. Tenta Cloud API
     if (ROBLOX_API_KEY) {
         try {
             const cloudRes = await axios.get(`https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${userId}`, {
@@ -109,9 +133,12 @@ async function getUserRank(userId) {
                     return result;
                 }
             }
-        } catch (err) {}
+        } catch (err) {
+            console.log('Erro Cloud API membership:', err.response ? JSON.stringify(err.response.data) : err.message);
+        }
     }
 
+    // 3. Fallback API pública de usuário
     try {
         const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${userId}/groups/roles`, {
             headers: {
@@ -125,12 +152,10 @@ async function getUserRank(userId) {
             const result = { rank: groupInfo.role.name, rankId: groupInfo.role.rank, timestamp: now };
             userRankCache[userId] = result;
             return result;
-        } else {
-            const result = { rank: 'Não está no grupo', rankId: 0, timestamp: now };
-            userRankCache[userId] = result;
-            return result;
         }
+        return { rank: 'Não está no grupo', rankId: 0, timestamp: now };
     } catch (err) {
+        console.log('Erro API pública usuário:', err.message);
         if (userRankCache[userId]) return userRankCache[userId];
         return { rank: 'Sem patente', rankId: 0, timestamp: now };
     }
