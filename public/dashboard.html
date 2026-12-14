@@ -212,6 +212,7 @@
         
         #admin-treino-form { display: none; margin-bottom: 32px; }
 
+        /* HIERARQUIA CORRIGIDA (Vertical) */
         .hierarquia-grupo { margin-bottom: 32px; }
         
         .hierarquia-titulo {
@@ -225,12 +226,17 @@
             border-radius: 50%; background-color: currentColor;
         }
 
-        .hierarquia-cards { display: flex; flex-wrap: wrap; gap: 12px; }
+        .hierarquia-cards { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 8px; 
+        }
 
         .cargo-card {
             background-color: var(--bg-card-inner); border: 1px solid var(--border-subtle);
-            border-radius: 8px; padding: 12px 16px; min-width: 180px;
-            flex: 1; display: flex; align-items: center; gap: 12px;
+            border-radius: 8px; padding: 12px 16px; 
+            width: 100%; max-width: 500px; /* Largura fixa para ficar em lista */
+            display: flex; align-items: center; gap: 12px;
         }
 
         .cargo-numero {
@@ -618,7 +624,6 @@
                 const cargos = await res.json();
                 const container = document.getElementById('hierarquia-container');
                 
-                // Categorias na ordem inversa (Alto Escalão no topo, Praças na base)
                 const categorias = [
                     { nome: '[ADM-G] Administração Geral', min: 249, max: 255, classe: 'cat-adm-geral' },
                     { nome: '[AL-ES] Alto Escalão', min: 35, max: 36, classe: 'cat-alto-escalao' },
@@ -640,8 +645,8 @@
                     
                     if (cargosDaCat.length === 0) return;
 
-                    // Ordena do menor para o maior (Recruta -> Soldado -> Cabo)
-                    cargosDaCat.sort((a, b) => a.rank - b.rank);
+                    // Ordena do maior para o menor (Ex: 255, 254, 253...)
+                    cargosDaCat.sort((a, b) => b.rank - a.rank);
 
                     let html = `
                         <div class="hierarquia-grupo ${cat.classe}">
