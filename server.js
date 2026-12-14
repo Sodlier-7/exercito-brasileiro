@@ -13,8 +13,7 @@ const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET;
 const REDIRECT_URI = 'https://ebdobiel.onrender.com/auth/roblox/callback';
 const GROUP_ID = '149780285';
 const IS_MAINTENANCE = process.env.MANUTENCAO === 'true';
-
-// Correção: A URI precisa do nome do banco e dos parâmetros de conexão
+const ROBLOX_API_KEY = process.env.ROBLOX_API_KEY;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://luis12e3672_db_user:0pVm5oUDTPdEeGYG@ebdobiel.ghuwtcm.mongodb.net/ebdobiel?retryWrites=true&w=majority';
 
 let treinosDB = [];
@@ -22,6 +21,7 @@ let treinosDB = [];
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Conexão da sessão no MongoDB
 app.use(session({
     secret: process.env.SESSION_SECRET || 'chave-super-secreta-troque-isso',
     resave: false,
@@ -33,6 +33,7 @@ app.use(session({
     cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
 }));
 
+// Middleware de manutenção
 app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     if (IS_MAINTENANCE && req.path !== '/manutencao' && !req.path.startsWith('/logo.png')) {
@@ -46,6 +47,7 @@ app.use((req, res, next) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Rotas de Autenticação
 app.get('/auth/roblox', (req, res) => {
     req.session.oauthState = Math.random().toString(36).substring(2, 15);
     const authUrl = `https://apis.roblox.com/oauth/v1/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=openid%20profile&response_type=code&state=${req.session.oauthState}&prompt=select_account%20consent`;
@@ -54,10 +56,7 @@ app.get('/auth/roblox', (req, res) => {
 
 app.get('/auth/roblox/callback', async (req, res) => {
     const { code, state } = req.query;
-    
-    if (!code || state !== req.session.oauthState) {
-        return res.redirect('/?erro=acesso_negado');
-    }
+    if (!code || state !== req.session.oauthState) return res.redirect('/?erro=acesso_negado');
 
     try {
         const tokenResponse = await axios.post('https://apis.roblox.com/oauth/v1/token', new URLSearchParams({
@@ -66,9 +65,7 @@ app.get('/auth/roblox/callback', async (req, res) => {
             grant_type: 'authorization_code',
             code: code,
             redirect_uri: REDIRECT_URI
-        }).toString(), {
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-        });
+        }).toString(), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
 
         const accessToken = tokenResponse.data.access_token;
         const userResponse = await axios.get('https://apis.roblox.com/oauth/v1/userinfo', {
@@ -93,6 +90,7 @@ app.get('/auth/logout', (req, res) => {
     res.redirect('/');
 });
 
+// Rota do Perfil
 app.get('/api/me', async (req, res) => {
     if (req.session && req.session.user) {
         const user = { ...req.session.user };
@@ -105,9 +103,7 @@ app.get('/api/me', async (req, res) => {
             if (thumbRes.data && thumbRes.data.data && thumbRes.data.data.length > 0) {
                 user.avatarUrl = thumbRes.data.data[0].imageUrl;
             }
-        } catch (err) {
-            console.log('Erro ao buscar avatar:', err.message);
-        }
+        } catch (err) { console.log('Erro avatar:', err.message); }
 
         try {
             const groupRes = await axios.get(`https://groups.roblox.com/v1/users/${user.id}/groups/roles`);
@@ -116,9 +112,7 @@ app.get('/api/me', async (req, res) => {
                 user.rank = groupInfo.role.name;
                 user.rankId = groupInfo.role.rank;
             }
-        } catch (err) {
-            console.log('Erro ao buscar grupo:', err.message);
-        }
+        } catch (err) { console.log('Erro grupo:', err.message); }
 
         res.json(user);
     } else {
@@ -126,60 +120,65 @@ app.get('/api/me', async (req, res) => {
     }
 });
 
-app.get('/api/treinos', (req, res) => {
-    res.json(treinosDB);
-});
+// Rotas de Treino
+app.get('/api/treinos', (req, res) => res.json(treinosDB));
 
 app.post('/api/treinos', (req, res) => {
     if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
-    
     const { serverCode, category, time, instructions } = req.body;
-    
-    const novoTreino = {
-        id: Date.now(),
-        serverCode,
-        category,
-        time,
-        instructions,
-        criadoPor: req.session.user.name,
-        confirmados: []
-    };
-    
+    const novoTreino = { id: Date.now(), serverCode, category, time, instructions, criadoPor: req.session.user.name, confirmados: [] };
     treinosDB.push(novoTreino);
     res.json({ success: true, treino: novoTreino });
 });
 
 app.post('/api/treinos/:id/confirmar', (req, res) => {
     if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
-    
     const treino = treinosDB.find(t => t.id == req.params.id);
     if (treino) {
-        const nome = req.session.user.name;
-        if (!treino.confirmados.includes(nome)) {
-            treino.confirmados.push(nome);
-        }
+        if (!treino.confirmados.includes(req.session.user.name)) treino.confirmados.push(req.session.user.name);
         res.json({ success: true });
     } else {
         res.status(404).json({ error: 'Treino não encontrado' });
     }
 });
 
-app.get('/manutencao', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'manutencao.html'));
+// Rotas da API do Roblox (NOVAS)
+app.get('/api/roblox/cargos', async (req, res) => {
+    try {
+        const response = await axios.get(`https://groups.roblox.com/v1/groups/${GROUP_ID}/roles`);
+        res.json(response.data.roles);
+    } catch (error) {
+        res.status(500).json({ error: 'Erro ao buscar cargos do Roblox.' });
+    }
 });
 
+app.post('/api/roblox/entregar-patente', async (req, res) => {
+    if (!req.session || !req.session.user) return res.status(401).json({ error: 'Não autenticado' });
+    const { robloxIdAlvo, roleId } = req.body;
+
+    if (!robloxIdAlvo || !roleId) return res.status(400).json({ error: 'ID do jogador e ID do cargo são obrigatórios.' });
+
+    try {
+        await axios.patch(
+            `https://apis.roblox.com/cloud/v2/groups/${GROUP_ID}/memberships/${robloxIdAlvo}`,
+            { role: `groups/${GROUP_ID}/roles/${roleId}` },
+            { headers: { 'x-api-key': ROBLOX_API_KEY, 'Content-Type': 'application/json' } }
+        );
+        res.json({ success: true, message: 'Patente entregue no Roblox com sucesso!' });
+    } catch (error) {
+        console.error('Erro Roblox API:', error.response ? error.response.data : error.message);
+        res.status(500).json({ error: 'Falha ao entregar patente no Roblox. Verifique a API Key.' });
+    }
+});
+
+// Rotas de Páginas
+app.get('/manutencao', (req, res) => res.sendFile(path.join(__dirname, 'public', 'manutencao.html')));
 app.get('/dashboard', (req, res) => {
     if (!req.session || !req.session.user) return res.redirect('/');
     res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
 });
-
-app.get('/privacidade', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'privacidade.html'));
-});
-
-app.get('/termos', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'termos.html'));
-});
+app.get('/privacidade', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacidade.html')));
+app.get('/termos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'termos.html')));
 
 app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`);
